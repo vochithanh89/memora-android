@@ -11,12 +11,12 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ApiError } from '@/api/errors'
-import { placementApi } from '@/api/placement.api'
 import { profileApi } from '@/api/profile.api'
 import {
   Badge,
   Button,
   Card,
+  ConfirmDialog,
   EmptyState,
   ErrorState,
   IconButton,
@@ -24,19 +24,10 @@ import {
   ProgressBar,
   ScreenContainer,
 } from '@/components/ui'
+import { usePlacementTest } from '@/features/placement/usePlacementTest'
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard'
 import { useAuthStore } from '@/stores/auth.store'
 import { useThemeColors } from '@/theme'
-import type { PlacementQuestion, PlacementResultResponse } from '@/types/placement'
-
-function mapPlacementError(err: unknown): string {
-  if (err instanceof ApiError) {
-    if (err.isTimeout || err.isNetworkError) {
-      return 'Kiểm tra trình độ cần kết nối Internet. Vui lòng kiểm tra mạng và thử lại.'
-    }
-    if (err.message) return err.message
-  }
-  return 'Không thể tải hoặc nộp bài kiểm tra trình độ.'
-}
 
 export default function PlacementTestScreen() {
   const router = useRouter()
@@ -44,14 +35,6 @@ export default function PlacementTestScreen() {
   const user = useAuthStore((s) => s.user)
   const setUser = useAuthStore((s) => s.setUser)
 
-  const [questions, setQuestions] = useState<PlacementQuestion[] | null>(null)
-  const [currentIndex, setCurrentIndex] = useState(0)
-  // undefined = unanswered, null = "Tôi không biết", string = chosen option
-  const [answers, setAnswers] = useState<Record<string, string | null>>({})
-  const [isLoading, setIsLoading] = useState(false)
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [result, setResult] = useState<PlacementResultResponse | null>(null)
   const [profileLevelAtResult, setProfileLevelAtResult] = useState<
     NonNullable<typeof user>['level']
   >(null)
@@ -60,7 +43,6 @@ export default function PlacementTestScreen() {
   const [keptCurrentLevel, setKeptCurrentLevel] = useState(false)
   const [saveLevelError, setSaveLevelError] = useState<string | null>(null)
 
-  const submitLockRef = useRef(false)
   const saveLevelLockRef = useRef(false)
   const mountedRef = useRef(true)
 
@@ -71,58 +53,31 @@ export default function PlacementTestScreen() {
     }
   }, [])
 
-  async function handleStart() {
-    if (isLoading) return
-    setIsLoading(true)
-    setError(null)
-    setResult(null)
-    setAnswers({})
-    setCurrentIndex(0)
-
-    try {
-      const res = await placementApi.getPlacementTest()
-      if (!mountedRef.current) return
-      setQuestions(res.questions)
-    } catch (err) {
-      if (!mountedRef.current) return
-      setError(mapPlacementError(err))
-    } finally {
-      if (mountedRef.current) {
-        setIsLoading(false)
-      }
-    }
-  }
-
-  async function handleSubmit() {
-    if (!questions || questions.length === 0 || submitLockRef.current || isSubmitting) return
-
-    submitLockRef.current = true
-    setIsSubmitting(true)
-    setError(null)
-
-    const payload = questions.map((q) => ({
-      id: q.id,
-      answer: answers[q.id] === undefined ? null : answers[q.id]!,
-    }))
-
-    try {
-      const res = await placementApi.submitPlacementTest(payload)
-      if (!mountedRef.current) return
+  const {
+    questions,
+    currentIndex,
+    isLoading,
+    isSubmitting,
+    error,
+    result,
+    currentQuestion,
+    selectedAnswer,
+    isAnswered,
+    isLast,
+    loadTest: handleStart,
+    selectAnswer,
+    goToPrevious,
+    goToNext,
+    submitTest: handleSubmit,
+  } = usePlacementTest({
+    autoLoad: false,
+    onResult: () => {
       setProfileLevelAtResult(user?.level ?? null)
       setLevelSaved(false)
       setKeptCurrentLevel(false)
       setSaveLevelError(null)
-      setResult(res)
-    } catch (err) {
-      if (!mountedRef.current) return
-      setError(mapPlacementError(err))
-    } finally {
-      submitLockRef.current = false
-      if (mountedRef.current) {
-        setIsSubmitting(false)
-      }
-    }
-  }
+    },
+  })
 
   async function handleSaveLevelToProfile() {
     if (!result || saveLevelLockRef.current || isSavingLevel) return
@@ -150,10 +105,11 @@ export default function PlacementTestScreen() {
     }
   }
 
-  const currentQuestion = questions?.[currentIndex]
-  const selectedAnswer = currentQuestion ? answers[currentQuestion.id] : undefined
-  const isAnswered = currentQuestion ? currentQuestion.id in answers : false
-  const isLast = questions ? currentIndex >= questions.length - 1 : false
+  const hasActiveProgress = Boolean(questions && questions.length > 0 && !result)
+  const exitGuard = useUnsavedChangesGuard({
+    isDirty: hasActiveProgress,
+    isSaving: isSubmitting,
+  })
 
   return (
     <ScreenContainer scrollable={!questions || Boolean(result)}>
@@ -162,7 +118,7 @@ export default function PlacementTestScreen() {
           testID="placement-back-button"
           accessibilityLabel="Quay lại"
           icon={<ArrowLeft size={20} color={colors.foreground} strokeWidth={2} />}
-          onPress={() => router.back()}
+          onPress={() => exitGuard.handleBackPress(() => router.back())}
         />
         <View className="flex-1">
           <Text className="text-xl font-bold text-foreground">Kiểm tra trình độ</Text>
@@ -408,11 +364,12 @@ export default function PlacementTestScreen() {
                 <Pressable
                   key={`${currentQuestion.id}-${idx}`}
                   testID={`placement-option-${idx}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={opt}
+                  accessibilityState={{ selected, disabled: isSubmitting }}
                   disabled={isSubmitting}
-                  onPress={() =>
-                    setAnswers((prev) => ({ ...prev, [currentQuestion.id]: opt }))
-                  }
-                  className={`flex-row items-center justify-between rounded-xl border px-4 py-3.5 ${
+                  onPress={() => selectAnswer(currentQuestion.id, opt)}
+                  className={`min-h-[48px] flex-row items-center justify-between rounded-xl border px-4 py-3.5 ${
                     selected ? 'border-primary bg-primary-soft' : 'border-border bg-surface'
                   }`}
                 >
@@ -432,11 +389,15 @@ export default function PlacementTestScreen() {
 
             <Pressable
               testID="placement-idk-button"
+              accessibilityRole="button"
+              accessibilityLabel="Tôi không biết"
+              accessibilityState={{
+                selected: isAnswered && selectedAnswer === null,
+                disabled: isSubmitting,
+              }}
               disabled={isSubmitting}
-              onPress={() =>
-                setAnswers((prev) => ({ ...prev, [currentQuestion.id]: null }))
-              }
-              className={`rounded-xl border px-4 py-3 ${
+              onPress={() => selectAnswer(currentQuestion.id, null)}
+              className={`min-h-[44px] justify-center rounded-xl border px-4 py-3 ${
                 isAnswered && selectedAnswer === null
                   ? 'border-primary bg-primary-soft'
                   : 'border-border bg-background'
@@ -469,7 +430,7 @@ export default function PlacementTestScreen() {
                 variant="outline"
                 disabled={currentIndex === 0 || isSubmitting}
                 leftIcon={<ChevronLeft size={18} color={colors.foreground} strokeWidth={2} />}
-                onPress={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+                onPress={goToPrevious}
               />
             </View>
             <View className="flex-1">
@@ -489,13 +450,26 @@ export default function PlacementTestScreen() {
                   leftIcon={
                     <ChevronRight size={18} color={colors.primaryForeground} strokeWidth={2} />
                   }
-                  onPress={() => setCurrentIndex((i) => Math.min(questions.length - 1, i + 1))}
+                  onPress={goToNext}
                 />
               )}
             </View>
           </View>
         </View>
       ) : null}
+      <ConfirmDialog
+        visible={exitGuard.showDialog}
+        testID="placement-exit-dialog"
+        confirmTestID="placement-exit-confirm"
+        cancelTestID="placement-exit-cancel"
+        title="Thoát bài kiểm tra?"
+        message="Tiến độ bài kiểm tra trình độ hiện tại sẽ không được lưu."
+        confirmText="Thoát"
+        cancelText="Ở lại"
+        variant="destructive"
+        onConfirm={() => exitGuard.confirmDiscard(() => router.back())}
+        onCancel={exitGuard.stay}
+      />
     </ScreenContainer>
   )
 }

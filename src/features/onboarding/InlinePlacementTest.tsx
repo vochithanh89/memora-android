@@ -1,8 +1,5 @@
 import { Award, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react-native'
-import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ApiError } from '@/api/errors'
-import { placementApi } from '@/api/placement.api'
 import {
   Badge,
   Button,
@@ -12,107 +9,35 @@ import {
   LoadingState,
   ProgressBar,
 } from '@/components/ui'
+import { usePlacementTest } from '@/features/placement/usePlacementTest'
 import { useThemeColors } from '@/theme'
 import type { CefrLevel } from '@/types/auth'
-import type { PlacementQuestion, PlacementResultResponse } from '@/types/placement'
+import type { PlacementResultResponse } from '@/types/placement'
 
 export type InlinePlacementTestProps = {
   onComplete: (level: CefrLevel, result: PlacementResultResponse) => void
   onCancel: () => void
 }
 
-function mapPlacementError(err: unknown): string {
-  if (err instanceof ApiError) {
-    if (err.isTimeout || err.isNetworkError) {
-      return 'Kiểm tra trình độ cần kết nối Internet. Vui lòng kiểm tra mạng và thử lại.'
-    }
-    if (err.message) return err.message
-  }
-  return 'Không thể tải hoặc nộp bài kiểm tra trình độ.'
-}
-
 export function InlinePlacementTest({ onComplete, onCancel }: InlinePlacementTestProps) {
   const colors = useThemeColors()
-
-  const [questions, setQuestions] = useState<PlacementQuestion[] | null>(null)
-  const [currentIndex, setCurrentIndex] = useState(0)
-  // undefined = unanswered, null = "Tôi không biết", string = chosen option
-  const [answers, setAnswers] = useState<Record<string, string | null>>({})
-  const [isLoading, setIsLoading] = useState(true)
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [result, setResult] = useState<PlacementResultResponse | null>(null)
-
-  const loadLockRef = useRef(false)
-  const submitLockRef = useRef(false)
-  const mountedRef = useRef(true)
-
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
-
-  const loadTest = useCallback(async () => {
-    if (loadLockRef.current) return
-    loadLockRef.current = true
-    setIsLoading(true)
-    setError(null)
-    setResult(null)
-    setAnswers({})
-    setCurrentIndex(0)
-
-    try {
-      const res = await placementApi.getPlacementTest()
-      if (!mountedRef.current) return
-      setQuestions(res.questions)
-    } catch (err) {
-      if (!mountedRef.current) return
-      setError(mapPlacementError(err))
-    } finally {
-      loadLockRef.current = false
-      if (mountedRef.current) {
-        setIsLoading(false)
-      }
-    }
-  }, [])
-
-  useEffect(() => {
-    void loadTest()
-  }, [loadTest])
-
-  async function handleSubmit() {
-    if (!questions || questions.length === 0 || submitLockRef.current || isSubmitting) return
-
-    submitLockRef.current = true
-    setIsSubmitting(true)
-    setError(null)
-
-    const payload = questions.map((q) => ({
-      id: q.id,
-      answer: answers[q.id] === undefined ? null : answers[q.id]!,
-    }))
-
-    try {
-      const res = await placementApi.submitPlacementTest(payload)
-      if (!mountedRef.current) return
-      setResult(res)
-    } catch (err) {
-      if (!mountedRef.current) return
-      setError(mapPlacementError(err))
-    } finally {
-      submitLockRef.current = false
-      if (mountedRef.current) {
-        setIsSubmitting(false)
-      }
-    }
-  }
-
-  const currentQuestion = questions?.[currentIndex]
-  const selectedAnswer = currentQuestion ? answers[currentQuestion.id] : undefined
-  const isAnswered = currentQuestion ? currentQuestion.id in answers : false
-  const isLast = questions ? currentIndex >= questions.length - 1 : false
+  const {
+    questions,
+    currentIndex,
+    isLoading,
+    isSubmitting,
+    error,
+    result,
+    currentQuestion,
+    selectedAnswer,
+    isAnswered,
+    isLast,
+    loadTest,
+    selectAnswer,
+    goToPrevious,
+    goToNext,
+    submitTest,
+  } = usePlacementTest({ autoLoad: true })
 
   if (isLoading) {
     return <LoadingState testID="inline-placement-loading" variant="skeleton" />
@@ -247,7 +172,7 @@ export function InlinePlacementTest({ onComplete, onCancel }: InlinePlacementTes
               key={`${currentQuestion.id}-${idx}`}
               testID={`inline-placement-option-${idx}`}
               disabled={isSubmitting}
-              onPress={() => setAnswers((prev) => ({ ...prev, [currentQuestion.id]: opt }))}
+              onPress={() => selectAnswer(currentQuestion.id, opt)}
               className={`flex-row items-center justify-between rounded-xl border px-4 py-3.5 ${
                 selected ? 'border-primary bg-primary-soft' : 'border-border bg-surface'
               }`}
@@ -269,7 +194,7 @@ export function InlinePlacementTest({ onComplete, onCancel }: InlinePlacementTes
         <Pressable
           testID="inline-placement-idk-button"
           disabled={isSubmitting}
-          onPress={() => setAnswers((prev) => ({ ...prev, [currentQuestion.id]: null }))}
+          onPress={() => selectAnswer(currentQuestion.id, null)}
           className={`rounded-xl border px-4 py-3 ${
             isAnswered && selectedAnswer === null
               ? 'border-primary bg-primary-soft'
@@ -303,7 +228,7 @@ export function InlinePlacementTest({ onComplete, onCancel }: InlinePlacementTes
             variant="outline"
             disabled={currentIndex === 0 || isSubmitting}
             leftIcon={<ChevronLeft size={18} color={colors.foreground} strokeWidth={2} />}
-            onPress={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+            onPress={goToPrevious}
           />
         </View>
         <View className="flex-1">
@@ -313,7 +238,7 @@ export function InlinePlacementTest({ onComplete, onCancel }: InlinePlacementTes
               title="Nộp bài"
               loading={isSubmitting}
               disabled={isSubmitting}
-              onPress={() => void handleSubmit()}
+              onPress={() => void submitTest()}
             />
           ) : (
             <Button
@@ -323,7 +248,7 @@ export function InlinePlacementTest({ onComplete, onCancel }: InlinePlacementTes
               leftIcon={
                 <ChevronRight size={18} color={colors.primaryForeground} strokeWidth={2} />
               }
-              onPress={() => setCurrentIndex((i) => Math.min(questions.length - 1, i + 1))}
+              onPress={goToNext}
             />
           )}
         </View>

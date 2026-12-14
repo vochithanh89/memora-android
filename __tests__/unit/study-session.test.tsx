@@ -206,7 +206,6 @@ describe('StudySessionScreen — UI & Edge Cases', () => {
   it('supports flipping, optional fields, navigation, double-tap guard, finish summary, restart, and exit confirmation', async () => {
     jest.spyOn(decksApi, 'getDeck').mockResolvedValue(sampleDeck)
     jest.spyOn(decksApi, 'listDeckCards').mockResolvedValue(sampleCards)
-    const alertSpy = jest.spyOn(Alert, 'alert')
 
     const view = await render(React.createElement(StudySessionScreen))
     await waitFor(() => expect(view.getByTestId('study-card-word')).toBeTruthy())
@@ -242,11 +241,9 @@ describe('StudySessionScreen — UI & Edge Cases', () => {
 
     // Exit confirmation while unfinished
     await fireEvent.press(view.getByTestId('study-exit-button'))
-    expect(alertSpy).toHaveBeenCalledTimes(1)
-    const stayBtn = (
-      alertSpy.mock.calls[0]?.[2] as { text: string; onPress?: () => void }[]
-    ).find((b) => b.text === 'Ở lại')
-    stayBtn?.onPress?.()
+    await waitFor(() => expect(view.getByTestId('study-exit-dialog')).toBeTruthy())
+    await fireEvent.press(view.getByTestId('study-exit-cancel'))
+    expect(view.queryByTestId('study-exit-dialog')).toBeNull()
     expect(mockBack).not.toHaveBeenCalled()
 
     // Finish session -> summary shows 2 viewed, 2 revealed, 67%
@@ -264,10 +261,7 @@ describe('StudySessionScreen — UI & Edge Cases', () => {
 
     // Confirm exit navigates back
     await fireEvent.press(view.getByTestId('study-exit-button'))
-    const exitBtn = (
-      alertSpy.mock.calls[1]?.[2] as { text: string; onPress?: () => void }[]
-    ).find((b) => b.text === 'Thoát')
-    exitBtn?.onPress?.()
+    await fireEvent.press(view.getByTestId('study-exit-confirm'))
     expect(mockBack).toHaveBeenCalledTimes(1)
   })
 })

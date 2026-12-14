@@ -1,11 +1,12 @@
 import { useRouter } from 'expo-router'
-import { ArrowLeft, CheckSquare, Sparkles, Square } from 'lucide-react-native'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, Sparkles } from 'lucide-react-native'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { aiApi } from '@/api/ai.api'
 import { cardsApi } from '@/api/cards.api'
 import { decksApi } from '@/api/decks.api'
 import {
+  AppBanner,
   Badge,
   Button,
   Card,
@@ -14,7 +15,13 @@ import {
   Input,
   ScreenContainer,
   SectionHeader,
+  UnsavedChangesDialog,
 } from '@/components/ui'
+import {
+  EditableAiCardItem,
+  type EditableAiCard,
+} from '@/features/ai/components/EditableAiCardItem'
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard'
 import {
   mapAiError,
   parseTextToDeckResponse,
@@ -27,12 +34,8 @@ import { CEFR_LEVELS } from '@/features/profile/constants'
 import { useAuthStore } from '@/stores/auth.store'
 import { useNetworkStore } from '@/stores/network.store'
 import { useThemeColors } from '@/theme'
-import type { AiCard, AiQuota } from '@/types/ai'
+import type { AiQuota } from '@/types/ai'
 import type { CefrLevel } from '@/types/auth'
-
-export type EditableAiCard = AiCard & {
-  selected: boolean
-}
 
 function normalizeWordKey(word: string): string {
   return word.trim().replace(/\s+/g, ' ').toLowerCase()
@@ -63,6 +66,15 @@ export default function TextToDeckScreen() {
   const generateLockRef = useRef(false)
   const saveLockRef = useRef(false)
   const mountedRef = useRef(true)
+
+  const isDirty =
+    !createdDeckId &&
+    (text.trim().length > 0 || (hasGenerated && editableCards.length > 0))
+
+  const guard = useUnsavedChangesGuard({
+    isDirty,
+    isSaving: isGenerating || isSaving,
+  })
 
   useEffect(() => {
     mountedRef.current = true
@@ -126,11 +138,11 @@ export default function TextToDeckScreen() {
     }
   }
 
-  function updateCardField(index: number, patch: Partial<EditableAiCard>) {
+  const updateCardField = useCallback((index: number, patch: Partial<EditableAiCard>) => {
     setEditableCards((prev) =>
       prev.map((item, idx) => (idx === index ? { ...item, ...patch } : item)),
     )
-  }
+  }, [])
 
   function handleCancelPreview() {
     if (isSaving) return
@@ -232,7 +244,7 @@ export default function TextToDeckScreen() {
             testID="text-to-deck-back"
             accessibilityLabel="Quay lại"
             icon={<ArrowLeft size={20} color={colors.foreground} strokeWidth={2} />}
-            onPress={() => router.back()}
+            onPress={() => guard.handleBackPress(() => router.back())}
           />
           <View className="flex-1">
             <Text className="text-xl font-bold text-foreground">Tạo bộ từ bằng AI</Text>
@@ -285,9 +297,12 @@ export default function TextToDeckScreen() {
                     <Pressable
                       key={lvl}
                       testID={`text-to-deck-level-${lvl}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Trình độ ${lvl}`}
+                      accessibilityState={{ selected: active, disabled: isGenerating }}
                       disabled={isGenerating}
                       onPress={() => setLevel(lvl)}
-                      className={`min-h-[40px] items-center justify-center rounded-lg border px-3.5 py-2 ${
+                      className={`min-h-[44px] items-center justify-center rounded-lg border px-3.5 py-2 ${
                         active ? 'border-primary bg-primary-soft' : 'border-border bg-background'
                       }`}
                     >
@@ -306,9 +321,7 @@ export default function TextToDeckScreen() {
           </Card>
 
           {generateError ? (
-            <Card testID="text-to-deck-error" variant="soft" className="border-destructive">
-              <Text className="text-sm text-destructive">{generateError}</Text>
-            </Card>
+            <AppBanner testID="text-to-deck-error" variant="error" message={generateError} />
           ) : null}
 
           <Button
@@ -365,76 +378,18 @@ export default function TextToDeckScreen() {
 
           <View className="gap-3">
             {editableCards.map((card, index) => (
-              <Card key={`${index}-${card.word}`} variant="outlined" className="gap-3">
-                <View className="flex-row items-center justify-between gap-2">
-                  <Pressable
-                    testID={`text-to-deck-toggle-${index}`}
-                    onPress={() => updateCardField(index, { selected: !card.selected })}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: card.selected }}
-                    className="flex-row items-center gap-2"
-                  >
-                    {card.selected ? (
-                      <CheckSquare size={20} color={colors.primary} strokeWidth={2} />
-                    ) : (
-                      <Square size={20} color={colors.muted} strokeWidth={2} />
-                    )}
-                    <Text className="text-sm font-bold text-foreground">Thẻ #{index + 1}</Text>
-                  </Pressable>
-                  {card.partOfSpeech ? (
-                    <Badge label={card.partOfSpeech} variant="neutral" />
-                  ) : null}
-                </View>
-
-                <Input
-                  testID={`text-to-deck-word-${index}`}
-                  label="Từ vựng"
-                  value={card.word}
-                  onChangeText={(val) => updateCardField(index, { word: val })}
-                  editable={!isSaving}
-                />
-                <Input
-                  testID={`text-to-deck-meaning-${index}`}
-                  label="Nghĩa"
-                  value={card.meaning}
-                  onChangeText={(val) => updateCardField(index, { meaning: val })}
-                  editable={!isSaving}
-                />
-                <View className="flex-row gap-2">
-                  <View className="flex-1">
-                    <Input
-                      testID={`text-to-deck-ipa-${index}`}
-                      label="IPA"
-                      value={card.ipa}
-                      onChangeText={(val) => updateCardField(index, { ipa: val })}
-                      editable={!isSaving}
-                    />
-                  </View>
-                  <View className="flex-1">
-                    <Input
-                      testID={`text-to-deck-pos-${index}`}
-                      label="Loại từ"
-                      value={card.partOfSpeech}
-                      onChangeText={(val) => updateCardField(index, { partOfSpeech: val })}
-                      editable={!isSaving}
-                    />
-                  </View>
-                </View>
-                <Input
-                  testID={`text-to-deck-example-${index}`}
-                  label="Ví dụ"
-                  value={card.example}
-                  onChangeText={(val) => updateCardField(index, { example: val })}
-                  editable={!isSaving}
-                />
-              </Card>
+              <EditableAiCardItem
+                key={index}
+                card={card}
+                index={index}
+                isSaving={isSaving}
+                onUpdateField={updateCardField}
+              />
             ))}
           </View>
 
           {saveError ? (
-            <Card testID="text-to-deck-save-error" variant="soft" className="border-destructive">
-              <Text className="text-sm text-destructive">{saveError}</Text>
-            </Card>
+            <AppBanner testID="text-to-deck-save-error" variant="error" message={saveError} />
           ) : null}
 
           {partialNotice && createdDeckId ? (
@@ -474,6 +429,12 @@ export default function TextToDeckScreen() {
           ) : null}
         </View>
       )}
+      <UnsavedChangesDialog
+        visible={guard.showDialog}
+        loading={isGenerating || isSaving}
+        onStay={guard.stay}
+        onDiscard={() => guard.confirmDiscard(() => router.back())}
+      />
     </ScreenContainer>
   )
 }
