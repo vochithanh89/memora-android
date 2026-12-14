@@ -76,3 +76,47 @@ export function normalizeThrownError(error: unknown, didTimeout: boolean): ApiEr
     isNetworkError: true,
   })
 }
+
+export type FormatApiErrorOptions = {
+  networkMessage?: string
+  timeoutMessage?: string
+  unauthorizedMessage?: string
+  validationMessage?: string
+  serverMessage?: string
+}
+
+export function formatApiError(
+  error: unknown,
+  fallbackMessage: string,
+  options: FormatApiErrorOptions = {},
+): string {
+  if (!(error instanceof ApiError)) {
+    return fallbackMessage
+  }
+
+  if (error.isTimeout) {
+    return options.timeoutMessage ?? 'Kết nối tới máy chủ quá thời gian. Vui lòng thử lại.'
+  }
+
+  if (error.isNetworkError) {
+    return options.networkMessage ?? 'Không thể kết nối tới máy chủ. Vui lòng kiểm tra mạng.'
+  }
+
+  if (error.status === 401) {
+    return options.unauthorizedMessage ?? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
+  }
+
+  if (error.status === 422 || error.code === 'validation_error') {
+    return error.message || options.validationMessage || 'Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.'
+  }
+
+  if (error.status >= 500) {
+    return error.message || options.serverMessage || 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.'
+  }
+
+  if (error.message) {
+    return error.message
+  }
+
+  return fallbackMessage
+}

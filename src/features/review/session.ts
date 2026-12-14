@@ -1,4 +1,4 @@
-import { ApiError } from '@/api/errors'
+import { ApiError, formatApiError } from '@/api/errors'
 import type { ReviewProgress, StudyCard } from '@/types/review'
 
 export type ReviewQueueCard = StudyCard & {
@@ -136,6 +136,7 @@ export function shuffleRemainingReviewCards(
   nowMs: number = Date.now(),
 ): ReviewSessionState {
   if (state.isFinished) return state
+  // Keep already-reviewed cards fixed at the front and only shuffle remaining unrated cards.
   const reviewed = state.cards.slice(0, state.reviewedCount)
   const remaining = state.cards.slice(state.reviewedCount)
   if (remaining.length <= 1) return state
@@ -186,6 +187,7 @@ export function recordReviewSuccess(
   const forgottenCards =
     !recalled && currentCard ? [...state.forgottenCards, currentCard] : state.forgottenCards
 
+  // Partition completed cards contiguously at [0..reviewedCount) so Prev/Next and Shuffle boundaries stay valid.
   let nextCards = state.cards
   if (state.currentIndex !== state.reviewedCount) {
     nextCards = [...state.cards]
@@ -261,23 +263,13 @@ export function computeReviewSummary(
 }
 
 export function mapReviewErrorMessage(err: unknown, fallback: string): string {
-  if (err instanceof ApiError) {
-    if (err.isTimeout) {
-      return 'Ôn tập SRS cần kết nối Internet ổn định (kết nối quá thời gian). Vui lòng thử lại.'
-    }
-    if (err.isNetworkError) {
-      return 'Ôn tập SRS cần kết nối Internet để đồng bộ lịch học với máy chủ.'
-    }
-    if (err.status === 401) {
-      return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
-    }
-    if (err.status === 404) {
-      return 'Không tìm thấy thẻ hoặc bộ từ để ôn tập.'
-    }
-    if (err.message) {
-      return err.message
-    }
+  if (err instanceof ApiError && err.status === 404) {
+    return 'Không tìm thấy thẻ hoặc bộ từ để ôn tập.'
   }
 
-  return fallback
+  return formatApiError(err, fallback, {
+    timeoutMessage:
+      'Ôn tập SRS cần kết nối Internet ổn định (kết nối quá thời gian). Vui lòng thử lại.',
+    networkMessage: 'Ôn tập SRS cần kết nối Internet để đồng bộ lịch học với máy chủ.',
+  })
 }

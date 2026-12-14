@@ -1,4 +1,4 @@
-import { ApiError } from '@/api/errors'
+import { ApiError, formatApiError } from '@/api/errors'
 
 export type DeckFormInput = {
   title: string
@@ -60,22 +60,13 @@ export function validateDeckForm(
 
 export function mapDeckErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
-    if (err.isTimeout) {
-      return 'Kết nối tới máy chủ quá thời gian. Vui lòng thử lại.'
-    }
-    if (err.isNetworkError) {
-      return 'Không thể kết nối tới máy chủ. Vui lòng kiểm tra mạng.'
-    }
     if (err.status === 404) {
       return 'Không tìm thấy bộ từ hoặc bạn không có quyền truy cập.'
     }
     if (err.status === 403) {
       return err.message || 'Tài khoản đã đạt giới hạn bộ từ của gói hiện tại.'
     }
-    if (err.message) {
-      return err.message
-    }
   }
 
-  return fallback
+  return formatApiError(err, fallback)
 }

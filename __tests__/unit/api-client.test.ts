@@ -1,5 +1,7 @@
-import { createApiClient } from '@/api/client'
-import { ApiError } from '@/api/errors'
+import { createApiClient, type ApiClient } from '@/api/client'
+import { ApiError, formatApiError } from '@/api/errors'
+import { createSystemApi, systemApi } from '@/api/system.api'
+import { useNetworkStore } from '@/stores/network.store'
 
 function jsonResponse(status: number, body: unknown) {
   return new Response(JSON.stringify(body), {
@@ -124,5 +126,54 @@ describe('ApiClient', () => {
     await expect(client.get('/v1/health')).rejects.toMatchObject({
       code: 'config_error',
     })
+  })
+
+  it('systemApi.checkHealth calls /v1/health with skipAuth and timeoutMs=5000, and network store updates connectivity', async () => {
+    const get = jest.fn().mockResolvedValueOnce({ ok: true })
+    const api = createSystemApi({ get } as unknown as ApiClient)
+    await expect(api.checkHealth()).resolves.toEqual({ ok: true })
+    expect(get).toHaveBeenCalledWith('/v1/health', { skipAuth: true, timeoutMs: 5000 })
+
+    jest.spyOn(systemApi, 'checkHealth').mockResolvedValueOnce({ ok: true })
+    await expect(useNetworkStore.getState().checkBackendHealth()).resolves.toBe(true)
+    expect(useNetworkStore.getState().connectivity).toBe('online')
+
+    jest
+      .spyOn(systemApi, 'checkHealth')
+      .mockRejectedValueOnce(new ApiError({ status: 0, code: 'network_error', message: 'Offline', isNetworkError: true }))
+    await expect(useNetworkStore.getState().checkBackendHealth()).resolves.toBe(false)
+    expect(useNetworkStore.getState().connectivity).toBe('offline')
+
+    jest
+      .spyOn(systemApi, 'checkHealth')
+      .mockRejectedValueOnce(new ApiError({ status: 503, code: 'http_503', message: 'Down' }))
+    await expect(useNetworkStore.getState().checkBackendHealth()).resolves.toBe(false)
+    expect(useNetworkStore.getState().connectivity).toBe('backend_unreachable')
+  })
+
+  it('formatApiError handles timeout, network, 401, 422, 5xx, business messages, and non-ApiError safely', () => {
+    expect(
+      formatApiError(new ApiError({ status: 0, code: 'request_timeout', message: 'Timeout', isTimeout: true }), 'Fallback'),
+    ).toBe('Kết nối tới máy chủ quá thời gian. Vui lòng thử lại.')
+
+    expect(
+      formatApiError(new ApiError({ status: 0, code: 'network_error', message: 'Net', isNetworkError: true }), 'Fallback'),
+    ).toBe('Không thể kết nối tới máy chủ. Vui lòng kiểm tra mạng.')
+
+    expect(
+      formatApiError(new ApiError({ status: 401, code: 'unauthorized', message: 'Unauthorized' }), 'Fallback'),
+    ).toBe('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
+
+    expect(
+      formatApiError(new ApiError({ status: 422, code: 'validation_error', message: 'Tên không hợp lệ' }), 'Fallback'),
+    ).toBe('Tên không hợp lệ')
+
+    expect(
+      formatApiError(new ApiError({ status: 500, code: 'server_error', message: '' }), 'Fallback'),
+    ).toBe('Máy chủ đang gặp sự cố. Vui lòng thử lại sau.')
+
+    expect(formatApiError(new Error('Raw internal stack detail'), 'Fallback an toàn')).toBe(
+      'Fallback an toàn',
+    )
   })
 })

@@ -1,4 +1,4 @@
-import { ApiError } from '@/api/errors'
+import { ApiError, formatApiError } from '@/api/errors'
 
 export const PARTS_OF_SPEECH_SUGGESTIONS = [
   'noun',
@@ -95,22 +95,13 @@ export function validateCardForm(
 
 export function mapCardErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
-    if (err.isTimeout) {
-      return 'Kết nối tới máy chủ quá thời gian. Vui lòng thử lại.'
-    }
-    if (err.isNetworkError) {
-      return 'Không thể kết nối tới máy chủ. Vui lòng kiểm tra mạng.'
-    }
     if (err.status === 409 || err.code === 'card_duplicate') {
       return 'Từ vựng này đã tồn tại trong bộ từ.'
     }
     if (err.status === 404) {
       return 'Không tìm thấy thẻ hoặc bộ từ.'
     }
-    if (err.message) {
-      return err.message
-    }
   }
 
-  return fallback
+  return formatApiError(err, fallback)
 }

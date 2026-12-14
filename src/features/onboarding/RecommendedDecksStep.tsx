@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router'
 import { ArrowRight, BookOpen, Check, Layers, Plus, Sparkles } from 'lucide-react-native'
 import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
-import { ApiError } from '@/api/errors'
+import { ApiError, formatApiError } from '@/api/errors'
 import { libraryApi } from '@/api/library.api'
 import { Badge, Button, Card, EmptyState, ErrorState, LoadingState } from '@/components/ui'
 import { useThemeColors } from '@/theme'
@@ -18,16 +18,13 @@ export type RecommendedDecksStepProps = {
 }
 
 function mapAddDeckError(err: unknown): string {
-  if (err instanceof ApiError) {
-    if (err.status === 402 || err.code === 'premium_required') {
-      return 'Thêm bộ từ từ Thư viện yêu cầu MEMORA Premium.'
-    }
-    if (err.isTimeout || err.isNetworkError) {
-      return 'Cần kết nối Internet để thêm bộ từ.'
-    }
-    if (err.message) return err.message
+  if (err instanceof ApiError && (err.status === 402 || err.code === 'premium_required')) {
+    return 'Thêm bộ từ từ Thư viện yêu cầu MEMORA Premium.'
   }
-  return 'Không thể thêm bộ từ.'
+  return formatApiError(err, 'Không thể thêm bộ từ.', {
+    networkMessage: 'Cần kết nối Internet để thêm bộ từ.',
+    timeoutMessage: 'Cần kết nối Internet để thêm bộ từ.',
+  })
 }
 
 export function RecommendedDecksStep({

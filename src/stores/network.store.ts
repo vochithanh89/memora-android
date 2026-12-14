@@ -1,6 +1,6 @@
 import { create } from 'zustand'
-import { apiClient } from '@/api/client'
 import { ApiError } from '@/api/errors'
+import { systemApi } from '@/api/system.api'
 
 export type ConnectivityState = 'online' | 'offline' | 'backend_unreachable'
 export type SyncState = 'idle' | 'syncing' | 'synced' | 'failed'
@@ -64,7 +64,7 @@ export const useNetworkStore = create<NetworkStoreState>((set) => ({
 
   async checkBackendHealth() {
     try {
-      await apiClient.get<{ ok: boolean }>('/v1/health', { skipAuth: true, timeoutMs: 5000 })
+      await systemApi.checkHealth()
       set({ connectivity: 'online' })
       return true
     } catch (err) {
