@@ -34,6 +34,7 @@ export type AuthStoreDeps = {
 }
 
 export function createAuthStore(deps: AuthStoreDeps) {
+  // Monotonic epoch prevents stale async initializeAuth/getMe results from overwriting newer login/logout state.
   let authEpoch = 0
   let initInFlight: Promise<void> | null = null
 
@@ -144,6 +145,7 @@ export function createAuthStore(deps: AuthStoreDeps) {
               isInitialized: true,
             })
           } catch (err) {
+            // Keep cached user authenticated as 'unverified' on network/timeout errors so offline study remains available.
             if (isOfflineOrNetworkError(err)) {
               useNetworkStore.getState().markError(err)
               const cachedUser = await offlineCache.getLastActiveUser().catch(() => null)
@@ -217,6 +219,7 @@ export function createAuthStore(deps: AuthStoreDeps) {
         authEpoch += 1
         set({ isLoading: true })
         try {
+          // Revoke the server session before clearing tokens; always clear local state in finally even if offline.
           const refreshToken = await deps.storage.getRefreshToken().catch(() => null)
           if (refreshToken) {
             await deps.api.logout({ refreshToken }).catch(() => undefined)

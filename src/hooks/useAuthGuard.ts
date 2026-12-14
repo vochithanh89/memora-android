@@ -28,6 +28,7 @@ export function resolveAuthRedirect({
     return '/(auth)/login'
   }
 
+  // Only enforce onboarding when the session is online-verified; exclude onboarding/placement to prevent redirect loops.
   if (isAuthenticated && sessionStatus === 'verified' && needsOnboarding) {
     if (rootSegment === 'onboarding' || rootSegment === 'placement') {
       return null

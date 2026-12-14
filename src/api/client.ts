@@ -4,6 +4,7 @@ import type { ApiRequestConfig } from '@/types/api'
 import { ApiError, normalizeHttpError, normalizeThrownError } from './errors'
 
 const DEFAULT_TIMEOUT_MS = 15_000
+// Exclude auth lifecycle endpoints from 401 refresh interception to avoid infinite retry loops.
 const NON_REFRESHABLE_PATHS = new Set([
   '/v1/auth/mobile/login',
   '/v1/auth/mobile/refresh',
@@ -116,6 +117,7 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     ) {
       const shouldRetry = await onUnauthorized(path, config)
       if (shouldRetry) {
+        // Replay at most once (allowRetry=false) so a still-rejected refreshed token fails cleanly.
         return request<T>(path, config, false)
       }
     }

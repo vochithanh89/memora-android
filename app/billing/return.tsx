@@ -73,6 +73,7 @@ export default function BillingReturnScreen() {
     }
   }, [setUser])
 
+  // Never trust deep-link query params alone; always query backend status to confirm entitlement.
   const applyAuthoritativePayment = useCallback(
     async (payment: BillingPaymentItem) => {
       await syncAccountAndPlan()

@@ -43,6 +43,7 @@ export function createSyncService(
       if (!userId) {
         return { syncedCount: 0, failedCount: 0, conflictCount: 0, remainingCount: 0 }
       }
+      // Single-flight sequential flush preserves offline creation order and avoids duplicate server writes.
       if (syncInFlight) return syncInFlight
 
       syncInFlight = (async () => {
