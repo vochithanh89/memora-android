@@ -43,6 +43,7 @@ export const Input = forwardRef<ComponentRef<typeof TextInput>, InputProps>(func
         <TextInput
           ref={ref}
           {...rest}
+          accessibilityLabel={rest.accessibilityLabel ?? label}
           editable={editable}
           secureTextEntry={isPassword ? !revealed : rest.secureTextEntry}
           placeholderTextColor={colors.muted}

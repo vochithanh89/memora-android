@@ -5,6 +5,7 @@ import { useColorScheme } from 'nativewind'
 import { useEffect } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { ToastHost } from '@/components/ui'
 import { APP_INFO } from '@/constants/env'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
 import { useTrialHeartbeat } from '@/hooks/useTrialHeartbeat'
@@ -41,6 +42,7 @@ export default function RootLayout() {
         ) : (
           <Stack screenOptions={{ headerShown: false }} />
         )}
+        <ToastHost />
       </View>
     </SafeAreaProvider>
   )

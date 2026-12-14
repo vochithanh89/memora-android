@@ -12,7 +12,7 @@
 6. **Never arbitrarily alter Design Tokens** without updating `docs/DESIGN_SYSTEM.md` and logging the change in `docs/UI_CHANGELOG.md`.
 7. **Never use Unicode characters or emojis as UI/navigation icons.** Always use `lucide-react-native` icons with consistent sizing and stroke width.
 8. **All components and screens must support Light & Dark Mode** cleanly via semantic tokens.
-9. **All new UI must reuse shared components** (`Button`, `IconButton`, `Card`, `Input`, `Badge`, `ProgressBar`, `ScreenContainer`, `SectionHeader`, `EmptyState`, `ErrorState`, `LoadingState`).
+9. **All new UI must reuse shared components** (`Button`, `IconButton`, `Card`, `Input`, `Badge`, `ProgressBar`, `ScreenContainer`, `SectionHeader`, `EmptyState`, `ErrorState`, `LoadingState`, `ConfirmDialog`, `UnsavedChangesDialog`, `ToastHost`, `AppBanner`, `PickerModal`).
 10. **Any Design System change** (tokens, components, navigation standards) MUST update `docs/DESIGN_SYSTEM.md`, `docs/UI_COMPONENTS.md`, and `docs/UI_CHANGELOG.md`.
 11. **Do not add new UI libraries** unless there is a clear, documented technical reason.
 12. **Never skip these rules** just because a task has a small scope.

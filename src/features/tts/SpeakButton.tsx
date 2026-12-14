@@ -1,7 +1,8 @@
 import { Volume2 } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { Alert, Pressable, type GestureResponderEvent } from 'react-native'
+import { Pressable, type GestureResponderEvent } from 'react-native'
 import { ttsService } from '@/services/tts'
+import { toast } from '@/stores/toast.store'
 import { useThemeColors } from '@/theme'
 
 export type SpeakButtonProps = {
@@ -39,7 +40,7 @@ export function SpeakButton({
         if (onTtsError) {
           onTtsError(msg)
         } else {
-          Alert.alert('Không thể phát âm', msg)
+          toast.warning(msg)
         }
       },
     })
@@ -48,7 +49,7 @@ export function SpeakButton({
       if (onTtsError) {
         onTtsError(result.error)
       } else {
-        Alert.alert('Không thể phát âm', result.error)
+        toast.warning(result.error)
       }
     }
   }

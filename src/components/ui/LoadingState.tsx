@@ -16,7 +16,12 @@ export function LoadingState({
 
   if (variant === 'spinner') {
     return (
-      <View testID={testID} className="items-center justify-center gap-3 py-12">
+      <View
+        testID={testID}
+        accessibilityRole="progressbar"
+        accessibilityLabel={message ?? 'Đang tải dữ liệu'}
+        className="items-center justify-center gap-3 py-12"
+      >
         <ActivityIndicator size="large" color={colors.primary} />
         {message ? <Text className="text-sm text-muted">{message}</Text> : null}
       </View>
@@ -24,7 +29,12 @@ export function LoadingState({
   }
 
   return (
-    <View testID={testID} className="gap-4">
+    <View
+      testID={testID}
+      accessibilityRole="progressbar"
+      accessibilityLabel="Đang tải dữ liệu"
+      className="gap-4"
+    >
       <View className="h-24 rounded-2xl border border-border bg-surface opacity-70" />
       <View className="flex-row gap-3">
         <View className="h-28 flex-1 rounded-2xl border border-border bg-surface opacity-70" />

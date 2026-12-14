@@ -15,6 +15,11 @@
 | `EmptyState` | `src/components/ui/EmptyState.tsx` | `icon?`, `title`, `description`, `actionLabel?`, `onActionPress?` | Empty lists & onboarding prompts |
 | `ErrorState` | `src/components/ui/ErrorState.tsx` | `title`, `message`, `onRetry?` | API & network failure recovery |
 | `LoadingState` | `src/components/ui/LoadingState.tsx` | `variant` (`skeleton\|spinner`), `message?` | Loading skeletons & full-screen spinners |
+| `ConfirmDialog` | `src/components/ui/ConfirmDialog.tsx` | `visible`, `title`, `message`, `variant` (`default\|destructive`), `loading`, `onConfirm`, `onCancel` | Confirmation dialogs (delete, logout, exit session) |
+| `UnsavedChangesDialog` | `src/components/ui/UnsavedChangesDialog.tsx` | `visible`, `onStay`, `onDiscard`, `loading?` | Unsaved form changes warning dialog |
+| `ToastHost` (`AppToast`) | `src/components/ui/AppToast.tsx` | Driven by `useToastStore` (`toast.success\|error\|info\|warning\|dismiss`) | Non-blocking transient notifications hosted in `app/_layout.tsx` |
+| `AppBanner` | `src/components/ui/AppBanner.tsx` | `variant` (`info\|success\|warning\|error`), `title?`, `message`, `actionLabel?`, `onAction?`, `dismissible?`, `onDismiss?` | Persistent inline status/warning banners |
+| `PickerModal` | `src/components/ui/PickerModal.tsx` | `visible`, `title`, `options`, `selectedValue?`, `onSelect`, `onClose`, `searchable?`, `emptyText?` | Bottom-sheet option picker with optional search & empty state |
 
 ## When to Create a New Component
 Create a new component in `src/components/ui/` ONLY when:
