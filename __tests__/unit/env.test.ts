@@ -34,6 +34,15 @@ describe('Environment Configuration Validation', () => {
     expect(() =>
       parseEnvConfig({ appEnv: 'production', apiUrl: 'http://127.0.0.1:8787' }),
     ).toThrow('Production API URL cannot use localhost or 127.0.0.1')
+    expect(() =>
+      parseEnvConfig({ appEnv: 'production', apiUrl: 'https://localhost:8787' }),
+    ).toThrow('Production API URL cannot use localhost or 127.0.0.1')
+  })
+
+  it('rejects non-HTTPS HTTP URLs in production', () => {
+    expect(() =>
+      parseEnvConfig({ appEnv: 'production', apiUrl: 'http://api.example.com' }),
+    ).toThrow('Production API URL must use https protocol')
   })
 
   it('accepts valid HTTPS URL in production', () => {
@@ -44,6 +53,22 @@ describe('Environment Configuration Validation', () => {
     expect(prod.appEnv).toBe('production')
     expect(prod.apiUrl).toBe('https://api.example.com')
     expect(requireApiUrl(prod)).toBe('https://api.example.com')
+  })
+
+  it('accepts both HTTP localhost and HTTPS URLs in development', () => {
+    const localHttp = parseEnvConfig({
+      appEnv: 'development',
+      apiUrl: 'http://localhost:8787',
+    })
+    expect(localHttp.appEnv).toBe('development')
+    expect(localHttp.apiUrl).toBe('http://localhost:8787')
+
+    const devHttps = parseEnvConfig({
+      appEnv: 'development',
+      apiUrl: 'https://api.example.com/',
+    })
+    expect(devHttps.appEnv).toBe('development')
+    expect(devHttps.apiUrl).toBe('https://api.example.com')
   })
 
   it('throws from requireApiUrl when apiUrl is empty', () => {

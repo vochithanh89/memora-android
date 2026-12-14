@@ -46,6 +46,12 @@ export const envSchema = z
             path: ['apiUrl'],
             message: 'Production API URL cannot use localhost or 127.0.0.1',
           })
+        } else if (val.appEnv === 'production' && parsed.protocol !== 'https:') {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['apiUrl'],
+            message: 'Production API URL must use https protocol',
+          })
         }
       } catch {
         ctx.addIssue({

@@ -1,16 +1,28 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config'
 import { withAndroidManifest } from 'expo/config-plugins'
 import { withMemoraDebugSigning } from './plugins/withMemoraDebugSigning'
+import { withMemoraReleaseSigning } from './plugins/withMemoraReleaseSigning'
 import { withWindowsCmakePathFix } from './plugins/withWindowsCmakePathFix'
 
 function withDevCleartextTraffic(config: ExpoConfig, isDev: boolean): ExpoConfig {
-  if (!isDev) return config
-
   return withAndroidManifest(config, (modConfig) => {
-    const application = modConfig.modResults.manifest.application?.[0]
-    if (application) {
-      application.$['android:usesCleartextTraffic'] = 'true'
+    const manifest = modConfig.modResults.manifest
+    const application = manifest.application?.[0]
+
+    if (application?.$) {
+      if (isDev) {
+        application.$['android:usesCleartextTraffic'] = 'true'
+      } else {
+        delete application.$['android:usesCleartextTraffic']
+      }
     }
+
+    if (!isDev && Array.isArray(manifest['uses-permission'])) {
+      manifest['uses-permission'] = manifest['uses-permission'].filter(
+        (perm) => perm?.$?.['android:name'] !== 'android.permission.SYSTEM_ALERT_WINDOW',
+      )
+    }
+
     return modConfig
   })
 }
@@ -29,6 +41,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     icon: './assets/images/icon.png',
     android: {
       package: 'com.memora.app',
+      versionCode: 1,
       adaptiveIcon: {
         foregroundImage: './assets/images/adaptive-icon.png',
         backgroundColor: '#2563EB',
@@ -59,7 +72,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
   }
 
-  return withMemoraDebugSigning(
-    withWindowsCmakePathFix(withDevCleartextTraffic(baseConfig, appEnv === 'development')),
+  return withMemoraReleaseSigning(
+    withMemoraDebugSigning(
+      withWindowsCmakePathFix(withDevCleartextTraffic(baseConfig, appEnv === 'development')),
+    ),
   )
 }
