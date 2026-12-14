@@ -1,17 +1,19 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { ArrowLeft, CheckCircle2, Sparkles } from 'lucide-react-native'
+import { ArrowLeft, Sparkles } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Pressable, Text, View, type TextInput } from 'react-native'
 import { aiApi } from '@/api/ai.api'
 import { cardsApi } from '@/api/cards.api'
 import { decksApi } from '@/api/decks.api'
 import {
+  AppBanner,
   Button,
   ErrorState,
   IconButton,
   Input,
   LoadingState,
   ScreenContainer,
+  UnsavedChangesDialog,
 } from '@/components/ui'
 import { mapAiError, sanitizeAiAutofillCard } from '@/features/ai/validation'
 import { getCachedDeckCard } from '@/features/cards/card-cache'
@@ -22,9 +24,11 @@ import {
   type CardFormFieldErrors,
 } from '@/features/cards/validation'
 import { generateClientReviewId } from '@/features/review/session'
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard'
 import { offlineCache } from '@/services/offline-cache'
 import { useAuthStore } from '@/stores/auth.store'
 import { isOfflineOrNetworkError, useNetworkStore } from '@/stores/network.store'
+import { toast } from '@/stores/toast.store'
 import { useThemeColors } from '@/theme'
 
 export default function CardFormScreen() {
@@ -57,11 +61,31 @@ export default function CardFormScreen() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [isAutofilling, setIsAutofilling] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [initialValues, setInitialValues] = useState({
+    word: '',
+    meaning: '',
+    ipa: '',
+    partOfSpeech: '',
+    example: '',
+  })
 
   const wordInputRef = useRef<ComponentRef<typeof TextInput>>(null)
   const submitLockRef = useRef(false)
   const autofillLockRef = useRef(false)
   const mountedRef = useRef(true)
+
+  const isDirty =
+    !isLoadingInitial &&
+    (word !== initialValues.word ||
+      meaning !== initialValues.meaning ||
+      ipa !== initialValues.ipa ||
+      partOfSpeech !== initialValues.partOfSpeech ||
+      example !== initialValues.example)
+
+  const guard = useUnsavedChangesGuard({
+    isDirty,
+    isSaving: isSubmitting || isAutofilling,
+  })
 
   function resetFormForNextCard() {
     setWord('')
@@ -105,6 +129,13 @@ export default function CardFormScreen() {
       setIpa(cached.ipa ?? '')
       setPartOfSpeech(cached.partOfSpeech ?? '')
       setExample(cached.example ?? '')
+      setInitialValues({
+        word: cached.word,
+        meaning: cached.meaning,
+        ipa: cached.ipa ?? '',
+        partOfSpeech: cached.partOfSpeech ?? '',
+        example: cached.example ?? '',
+      })
       setIsLoadingInitial(false)
       setLoadError(null)
       return
@@ -114,6 +145,7 @@ export default function CardFormScreen() {
     setLoadError(null)
     try {
       const list = await decksApi.listDeckCards(deckId)
+      if (!mountedRef.current) return
       const found = list.find((c) => c.id === cardId)
       if (!found) {
         setLoadError('Không tìm thấy thẻ trong bộ từ.')
@@ -124,10 +156,20 @@ export default function CardFormScreen() {
       setIpa(found.ipa ?? '')
       setPartOfSpeech(found.partOfSpeech ?? '')
       setExample(found.example ?? '')
+      setInitialValues({
+        word: found.word,
+        meaning: found.meaning,
+        ipa: found.ipa ?? '',
+        partOfSpeech: found.partOfSpeech ?? '',
+        example: found.example ?? '',
+      })
     } catch (err) {
+      if (!mountedRef.current) return
       setLoadError(mapCardErrorMessage(err, 'Không thể tải thông tin thẻ.'))
     } finally {
-      setIsLoadingInitial(false)
+      if (mountedRef.current) {
+        setIsLoadingInitial(false)
+      }
     }
   }, [cardId, deckId])
 
@@ -224,6 +266,8 @@ export default function CardFormScreen() {
     try {
       if (isEdit && cardId) {
         await cardsApi.updateCard(cardId, validation.data)
+        guard.allowNavigation()
+        toast.success('Đã lưu thay đổi thẻ.')
         router.back()
       } else {
         const result = await cardsApi.createCard(deckId, validation.data)
@@ -243,8 +287,11 @@ export default function CardFormScreen() {
         if (mode === 'addAnother') {
           resetFormForNextCard()
           setSuccessNotice(`Đã thêm thẻ “${validation.data.word}”`)
+          toast.success(`Đã thêm thẻ “${validation.data.word}”`)
           return
         }
+        guard.allowNavigation()
+        toast.success(`Đã thêm thẻ “${validation.data.word}”`)
         router.back()
       }
     } catch (err) {
@@ -263,8 +310,11 @@ export default function CardFormScreen() {
             if (mode === 'addAnother') {
               resetFormForNextCard()
               setSuccessNotice('Đã lưu vào hàng đợi offline')
+              toast.info('Đã lưu vào hàng đợi offline')
               return
             }
+            guard.allowNavigation()
+            toast.info('Đã lưu vào hàng đợi offline')
             router.back()
             return
           } catch {
@@ -296,7 +346,7 @@ export default function CardFormScreen() {
           testID="card-form-back"
           accessibilityLabel="Quay lại"
           icon={<ArrowLeft size={20} color={colors.foreground} strokeWidth={2} />}
-          onPress={() => router.back()}
+          onPress={() => guard.handleBackPress(() => router.back())}
         />
         <Text className="text-xl font-bold text-foreground">
           {isEdit ? 'Chỉnh sửa thẻ' : 'Thêm thẻ mới'}
@@ -348,18 +398,19 @@ export default function CardFormScreen() {
           />
 
           {autofillNotice ? (
-            <View testID="card-form-autofill-notice" className="rounded-xl bg-primary-soft p-3">
-              <Text className="text-xs font-medium text-primary">{autofillNotice}</Text>
-            </View>
+            <AppBanner
+              testID="card-form-autofill-notice"
+              variant="info"
+              message={autofillNotice}
+            />
           ) : null}
 
           {autofillError ? (
-            <View
+            <AppBanner
               testID="card-form-autofill-error"
-              className="gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3"
-            >
-              <Text className="text-xs font-medium text-destructive">{autofillError}</Text>
-            </View>
+              variant="error"
+              message={autofillError}
+            />
           ) : null}
 
           <Input
@@ -426,9 +477,13 @@ export default function CardFormScreen() {
                   <Pressable
                     key={pos}
                     testID={`card-form-pos-chip-${pos}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Loại từ ${pos}`}
+                    accessibilityState={{ selected, disabled: isSubmitting }}
+                    hitSlop={6}
                     onPress={() => setPartOfSpeech(selected ? '' : pos)}
                     disabled={isSubmitting}
-                    className={`rounded-full border px-2.5 py-1 ${
+                    className={`min-h-[36px] items-center justify-center rounded-full border px-3 py-1.5 ${
                       selected
                         ? 'border-primary bg-primary-soft'
                         : 'border-border bg-surface'
@@ -467,31 +522,27 @@ export default function CardFormScreen() {
           />
 
           {successNotice ? (
-            <View
+            <AppBanner
               testID="card-form-success-banner"
-              className="flex-row items-center gap-2 rounded-xl border border-success/30 bg-success/10 p-3.5"
-            >
-              <CheckCircle2 size={18} color={colors.success} strokeWidth={2} />
-              <Text className="flex-1 text-sm font-medium text-success">{successNotice}</Text>
-            </View>
+              variant="success"
+              message={successNotice}
+            />
           ) : null}
 
           {duplicateWarning ? (
-            <View
+            <AppBanner
               testID="card-form-duplicate-banner"
-              className="rounded-xl border border-warning/30 bg-warning/10 p-3.5"
-            >
-              <Text className="text-sm font-medium text-warning">{duplicateWarning}</Text>
-            </View>
+              variant="warning"
+              message={duplicateWarning}
+            />
           ) : null}
 
           {errorMessage ? (
-            <View
+            <AppBanner
               testID="card-form-error-banner"
-              className="rounded-xl border border-destructive/30 bg-destructive/10 p-3.5"
-            >
-              <Text className="text-sm font-medium text-destructive">{errorMessage}</Text>
-            </View>
+              variant="error"
+              message={errorMessage}
+            />
           ) : null}
 
           {isEdit ? (
@@ -523,6 +574,12 @@ export default function CardFormScreen() {
           )}
         </View>
       )}
+      <UnsavedChangesDialog
+        visible={guard.showDialog}
+        loading={isSubmitting}
+        onStay={guard.stay}
+        onDiscard={() => guard.confirmDiscard(() => router.back())}
+      />
     </ScreenContainer>
   )
 }

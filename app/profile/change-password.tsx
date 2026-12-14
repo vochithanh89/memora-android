@@ -3,14 +3,23 @@ import { ArrowLeft, KeyRound } from 'lucide-react-native'
 import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { profileApi } from '@/api/profile.api'
-import { Button, Card, IconButton, Input, ScreenContainer } from '@/components/ui'
+import {
+  Button,
+  Card,
+  IconButton,
+  Input,
+  ScreenContainer,
+  UnsavedChangesDialog,
+} from '@/components/ui'
 import {
   mapChangePasswordError,
   validateChangePasswordForm,
   type ChangePasswordValidationErrors,
 } from '@/features/profile/constants'
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard'
 import { tokenStorage } from '@/services/token-storage'
 import { useAuthStore } from '@/stores/auth.store'
+import { toast } from '@/stores/toast.store'
 import { useThemeColors } from '@/theme'
 
 export default function ChangePasswordScreen() {
@@ -29,6 +38,14 @@ export default function ChangePasswordScreen() {
 
   const submitLockRef = useRef(false)
   const mountedRef = useRef(true)
+
+  const isDirty =
+    currentPassword.length > 0 || newPassword.length > 0 || confirmPassword.length > 0
+
+  const guard = useUnsavedChangesGuard({
+    isDirty,
+    isSaving: isSubmitting,
+  })
 
   useEffect(() => {
     mountedRef.current = true
@@ -72,11 +89,11 @@ export default function ChangePasswordScreen() {
       setNewPassword('')
       setConfirmPassword('')
       setFieldErrors({})
-      setSuccessMessage(
-        hasPassword
-          ? 'Đổi mật khẩu thành công. Phiên đăng nhập trên thiết bị này vẫn được giữ nguyên.'
-          : 'Đặt mật khẩu thành công. Bạn có thể dùng mật khẩu này cho các lần đăng nhập sau.',
-      )
+      const msg = hasPassword
+        ? 'Đổi mật khẩu thành công. Phiên đăng nhập trên thiết bị này vẫn được giữ nguyên.'
+        : 'Đặt mật khẩu thành công. Bạn có thể dùng mật khẩu này cho các lần đăng nhập sau.'
+      setSuccessMessage(msg)
+      toast.success(msg)
     } catch (err) {
       if (!mountedRef.current) return
       setSubmitError(mapChangePasswordError(err))
@@ -95,7 +112,7 @@ export default function ChangePasswordScreen() {
           testID="change-password-back-button"
           accessibilityLabel="Quay lại"
           icon={<ArrowLeft size={20} color={colors.foreground} strokeWidth={2} />}
-          onPress={() => router.back()}
+          onPress={() => guard.handleBackPress(() => router.back())}
         />
         <View className="flex-1">
           <Text testID="change-password-title" className="text-xl font-bold text-foreground">
@@ -199,6 +216,12 @@ export default function ChangePasswordScreen() {
         disabled={isSubmitting}
         leftIcon={<KeyRound size={18} color={colors.primaryForeground} strokeWidth={2} />}
         onPress={() => void handleSubmit()}
+      />
+      <UnsavedChangesDialog
+        visible={guard.showDialog}
+        loading={isSubmitting}
+        onStay={guard.stay}
+        onDiscard={() => guard.confirmDiscard(() => router.back())}
       />
     </ScreenContainer>
   )

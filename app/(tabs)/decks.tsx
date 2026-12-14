@@ -196,8 +196,11 @@ export default function DecksScreen() {
               <Pressable
                 key={opt.value}
                 testID={`decks-sort-${opt.value}`}
+                accessibilityRole="button"
+                accessibilityLabel={`Sắp xếp theo ${opt.label}`}
+                accessibilityState={{ selected: active }}
                 onPress={() => setSort(opt.value)}
-                className={`rounded-full border px-3.5 py-1.5 ${
+                className={`min-h-[44px] items-center justify-center rounded-full border px-3.5 py-2 ${
                   active
                     ? 'border-primary bg-primary-soft'
                     : 'border-border bg-surface'

@@ -1,11 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { ArrowLeft, BookOpen, Crown, FolderPlus } from 'lucide-react-native'
+import { ArrowLeft, BookOpen, FolderPlus } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { ApiError } from '@/api/errors'
 import { libraryApi } from '@/api/library.api'
 import { SpeakButton } from '@/features/tts/SpeakButton'
 import {
+  AppBanner,
   Badge,
   Button,
   Card,
@@ -158,28 +159,19 @@ export default function LibraryDeckDetailScreen() {
             </View>
 
             {addedSuccess ? (
-              <View
+              <AppBanner
                 testID="library-add-success"
-                className="rounded-xl border border-success/30 bg-success/10 p-3"
-              >
-                <Text className="text-xs font-medium text-success">
-                  Đã thêm bộ từ vào tài khoản của bạn!
-                </Text>
-              </View>
+                variant="success"
+                message="Đã thêm bộ từ vào tài khoản của bạn!"
+              />
             ) : null}
 
             {addError ? (
-              <View
+              <AppBanner
                 testID={addError.isPremium ? 'library-premium-error' : 'library-add-error'}
-                className="flex-row items-center gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 p-3"
-              >
-                {addError.isPremium ? (
-                  <Crown size={18} color={colors.destructive} strokeWidth={2} />
-                ) : null}
-                <Text className="flex-1 text-xs font-medium text-destructive">
-                  {addError.message}
-                </Text>
-              </View>
+                variant="error"
+                message={addError.message}
+              />
             ) : null}
 
             {deck.addedDeckId ? (

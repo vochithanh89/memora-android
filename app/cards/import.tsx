@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { cardsApi } from '@/api/cards.api'
 import {
+  AppBanner,
   Badge,
   Button,
   Card,
@@ -221,14 +222,11 @@ export default function CsvImportScreen() {
       </View>
 
       {connectivity === 'offline' ? (
-        <View
+        <AppBanner
           testID="csv-offline-banner"
-          className="rounded-xl border border-warning/30 bg-warning/10 p-3.5"
-        >
-          <Text className="text-sm font-medium text-warning">
-            Nhập CSV cần kết nối Internet để kiểm tra trùng lặp và lưu thẻ lên máy chủ.
-          </Text>
-        </View>
+          variant="warning"
+          message="Nhập CSV cần kết nối Internet để kiểm tra trùng lặp và lưu thẻ lên máy chủ."
+        />
       ) : null}
 
       {importResult ? (
@@ -267,12 +265,7 @@ export default function CsvImportScreen() {
           </Card>
 
           {errorMessage ? (
-            <View
-              testID="csv-error-banner"
-              className="rounded-xl border border-destructive/30 bg-destructive/10 p-3.5"
-            >
-              <Text className="text-sm font-medium text-destructive">{errorMessage}</Text>
-            </View>
+            <AppBanner testID="csv-error-banner" variant="error" message={errorMessage} />
           ) : null}
 
           <View className="gap-2.5">
@@ -345,12 +338,7 @@ export default function CsvImportScreen() {
           />
 
           {errorMessage ? (
-            <View
-              testID="csv-error-banner"
-              className="rounded-xl border border-destructive/30 bg-destructive/10 p-3.5"
-            >
-              <Text className="text-sm font-medium text-destructive">{errorMessage}</Text>
-            </View>
+            <AppBanner testID="csv-error-banner" variant="error" message={errorMessage} />
           ) : null}
 
           {isPreviewing ? (

@@ -14,17 +14,27 @@ import {
   Input,
   LoadingState,
   ScreenContainer,
+  UnsavedChangesDialog,
 } from '@/components/ui'
 import {
   AGE_GROUP_OPTIONS,
   CEFR_LEVELS,
   DAILY_MINUTES_CARDS,
-  DAILY_MINUTES_OPTIONS,
   LEARNING_GOAL_OPTIONS,
   LEARNING_INTEREST_OPTIONS,
   validateDailyNewLimit,
 } from '@/features/profile/constants'
+import {
+  filterLearningGoals,
+  filterLearningInterests,
+  normalizeAgeGroup,
+  normalizeDailyMinutes,
+  resolveSafeTargetLevel,
+  toCefrLevel,
+} from '@/features/profile/normalization'
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard'
 import { useAuthStore } from '@/stores/auth.store'
+import { toast } from '@/stores/toast.store'
 import { useThemeColors } from '@/theme'
 import type { CefrLevel } from '@/types/auth'
 import type { AgeGroup } from '@/types/library'
@@ -35,32 +45,13 @@ import type {
   LearningInterest,
 } from '@/types/onboarding'
 
-function toCefrLevel(value: string | null | undefined, fallback: CefrLevel): CefrLevel {
-  return value && CEFR_LEVELS.includes(value as CefrLevel) ? (value as CefrLevel) : fallback
-}
-
-function toDailyMinutes(value: number | null | undefined): DailyMinutesOption {
-  return value && DAILY_MINUTES_OPTIONS.includes(value as DailyMinutesOption)
-    ? (value as DailyMinutesOption)
-    : 20
-}
-
-function toAgeGroup(value: string | null | undefined): AgeGroup | null {
-  if (!value) return null
-  return AGE_GROUP_OPTIONS.some((o) => o.value === value) ? (value as AgeGroup) : null
-}
-
-function filterGoals(values: string[] | undefined): LearningGoal[] {
-  const valid = new Set(LEARNING_GOAL_OPTIONS.map((o) => o.value))
-  const filtered = (values ?? []).filter((v): v is LearningGoal => valid.has(v as LearningGoal))
+function filterGoalsOrDefault(values: string[] | undefined): LearningGoal[] {
+  const filtered = filterLearningGoals(values)
   return filtered.length > 0 ? filtered : ['communication']
 }
 
-function filterInterests(values: string[] | undefined): LearningInterest[] {
-  const valid = new Set(LEARNING_INTEREST_OPTIONS.map((o) => o.value))
-  const filtered = (values ?? []).filter((v): v is LearningInterest =>
-    valid.has(v as LearningInterest),
-  )
+function filterInterestsOrDefault(values: string[] | undefined): LearningInterest[] {
+  const filtered = filterLearningInterests(values)
   return filtered.length > 0 ? filtered : ['daily_life']
 }
 
@@ -84,9 +75,26 @@ export default function EditLearningProfileScreen() {
   const [dailyNewLimitText, setDailyNewLimitText] = useState(String(user?.dailyNewLimit ?? 20))
   const [dailyNewLimitError, setDailyNewLimitError] = useState<string | null>(null)
   const [ageGroup, setAgeGroup] = useState<AgeGroup | null>('adults')
+  const [initialSnapshot, setInitialSnapshot] = useState<string | null>(null)
 
   const lockRef = useRef(false)
   const mountedRef = useRef(true)
+
+  const currentSnapshot = JSON.stringify({
+    level,
+    targetLevel,
+    goals: [...goals].sort(),
+    interests: [...interests].sort(),
+    dailyMinutes,
+    dailyNewLimitText,
+    ageGroup,
+  })
+  const isDirty = !isLoading && initialSnapshot !== null && currentSnapshot !== initialSnapshot
+
+  const guard = useUnsavedChangesGuard({
+    isDirty,
+    isSaving: isSubmitting,
+  })
 
   useEffect(() => {
     mountedRef.current = true
@@ -98,21 +106,33 @@ export default function EditLearningProfileScreen() {
   const applyProfile = useCallback(
     (profile: LearnerProfile | null) => {
       const nextLevel = toCefrLevel(profile?.level ?? user?.level, 'A1')
-      const fallbackTarget =
-        CEFR_LEVELS[Math.min(CEFR_LEVELS.length - 1, CEFR_LEVELS.indexOf(nextLevel) + 1)] ??
-        nextLevel
-      const rawTarget = toCefrLevel(profile?.targetLevel, fallbackTarget)
-      const safeTarget =
-        CEFR_LEVELS.indexOf(rawTarget) >= CEFR_LEVELS.indexOf(nextLevel) ? rawTarget : nextLevel
+      const safeTarget = resolveSafeTargetLevel(nextLevel, profile?.targetLevel, 'same')
+
+      const nextGoals = filterGoalsOrDefault(profile?.goals)
+      const nextInterests = filterInterestsOrDefault(profile?.interests)
+      const nextMinutes = normalizeDailyMinutes(profile?.dailyMinutes) ?? 20
+      const nextAge = profile ? normalizeAgeGroup(profile.ageGroup) : 'adults'
+      const nextLimitText = String(user?.dailyNewLimit ?? 20)
 
       setLevel(nextLevel)
       setTargetLevel(safeTarget)
-      setGoals(filterGoals(profile?.goals))
-      setInterests(filterInterests(profile?.interests))
-      setDailyMinutes(toDailyMinutes(profile?.dailyMinutes))
-      setAgeGroup(profile ? toAgeGroup(profile.ageGroup) : 'adults')
+      setGoals(nextGoals)
+      setInterests(nextInterests)
+      setDailyMinutes(nextMinutes)
+      setAgeGroup(nextAge)
+      setInitialSnapshot(
+        JSON.stringify({
+          level: nextLevel,
+          targetLevel: safeTarget,
+          goals: [...nextGoals].sort(),
+          interests: [...nextInterests].sort(),
+          dailyMinutes: nextMinutes,
+          dailyNewLimitText: nextLimitText,
+          ageGroup: nextAge,
+        }),
+      )
     },
-    [user?.level],
+    [user?.dailyNewLimit, user?.level],
   )
 
   const loadProfile = useCallback(async () => {
@@ -195,6 +215,8 @@ export default function EditLearningProfileScreen() {
       setUser(latestUser)
       setDailyNewLimitText(String(latestUser.dailyNewLimit))
       setSuccessMessage('Đã lưu hồ sơ học tập.')
+      guard.allowNavigation()
+      toast.success('Đã lưu hồ sơ học tập.')
       router.back()
     } catch (err) {
       if (!mountedRef.current) return
@@ -212,13 +234,13 @@ export default function EditLearningProfileScreen() {
   }
 
   return (
-    <ScreenContainer scrollable>
+    <ScreenContainer scrollable keyboardAvoiding>
       <View className="flex-row items-center gap-3">
         <IconButton
           testID="edit-learning-back-button"
           accessibilityLabel="Quay lại"
           icon={<ArrowLeft size={20} color={colors.foreground} strokeWidth={2} />}
-          onPress={() => router.back()}
+          onPress={() => guard.handleBackPress(() => router.back())}
         />
         <View className="flex-1">
           <Text className="text-xl font-bold text-foreground">Hồ sơ học tập</Text>
@@ -250,8 +272,11 @@ export default function EditLearningProfileScreen() {
                     <Pressable
                       key={lvl}
                       testID={`edit-learning-level-${lvl}`}
+                      accessibilityRole="radio"
+                      accessibilityLabel={`Trình độ hiện tại ${lvl}`}
+                      accessibilityState={{ selected: active }}
                       onPress={() => handleLevelSelect(lvl)}
-                      className={`min-h-[40px] items-center justify-center rounded-lg border px-3.5 py-2 ${
+                      className={`min-h-[44px] items-center justify-center rounded-lg border px-3.5 py-2 ${
                         active ? 'border-primary bg-primary-soft' : 'border-border bg-background'
                       }`}
                     >
@@ -278,9 +303,12 @@ export default function EditLearningProfileScreen() {
                     <Pressable
                       key={lvl}
                       testID={`edit-learning-target-${lvl}`}
+                      accessibilityRole="radio"
+                      accessibilityLabel={`Trình độ mục tiêu ${lvl}`}
+                      accessibilityState={{ selected: active, disabled }}
                       disabled={disabled}
                       onPress={() => setTargetLevel(lvl)}
-                      className={`min-h-[40px] items-center justify-center rounded-lg border px-3.5 py-2 ${
+                      className={`min-h-[44px] items-center justify-center rounded-lg border px-3.5 py-2 ${
                         disabled
                           ? 'border-border bg-background opacity-40'
                           : active
@@ -310,8 +338,11 @@ export default function EditLearningProfileScreen() {
                     <Pressable
                       key={item.value}
                       testID={`edit-learning-goal-${item.value}`}
+                      accessibilityRole="checkbox"
+                      accessibilityLabel={item.label}
+                      accessibilityState={{ checked: active }}
                       onPress={() => toggleGoal(item.value)}
-                      className={`min-h-[40px] items-center justify-center rounded-lg border px-3 py-2 ${
+                      className={`min-h-[44px] items-center justify-center rounded-lg border px-3 py-2 ${
                         active ? 'border-primary bg-primary-soft' : 'border-border bg-background'
                       }`}
                     >
@@ -337,8 +368,11 @@ export default function EditLearningProfileScreen() {
                     <Pressable
                       key={item.value}
                       testID={`edit-learning-interest-${item.value}`}
+                      accessibilityRole="checkbox"
+                      accessibilityLabel={item.label}
+                      accessibilityState={{ checked: active }}
                       onPress={() => toggleInterest(item.value)}
-                      className={`min-h-[40px] items-center justify-center rounded-lg border px-3 py-2 ${
+                      className={`min-h-[44px] items-center justify-center rounded-lg border px-3 py-2 ${
                         active ? 'border-primary bg-primary-soft' : 'border-border bg-background'
                       }`}
                     >
@@ -424,8 +458,11 @@ export default function EditLearningProfileScreen() {
                     <Pressable
                       key={item.value}
                       testID={`edit-learning-age-${item.value}`}
+                      accessibilityRole="radio"
+                      accessibilityLabel={item.label}
+                      accessibilityState={{ selected: active }}
                       onPress={() => setAgeGroup(active ? null : item.value)}
-                      className={`min-h-[40px] items-center justify-center rounded-lg border px-3 py-2 ${
+                      className={`min-h-[44px] items-center justify-center rounded-lg border px-3 py-2 ${
                         active ? 'border-primary bg-primary-soft' : 'border-border bg-background'
                       }`}
                     >
@@ -466,6 +503,12 @@ export default function EditLearningProfileScreen() {
           />
         </View>
       )}
+      <UnsavedChangesDialog
+        visible={guard.showDialog}
+        loading={isSubmitting}
+        onStay={guard.stay}
+        onDiscard={() => guard.confirmDiscard(() => router.back())}
+      />
     </ScreenContainer>
   )
 }

@@ -1,19 +1,17 @@
 import { Link } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { authApi } from '@/api/auth.api'
 import { ApiError } from '@/api/errors'
-import { Button } from '@/components/ui'
+import { AppBanner, Button, Input } from '@/components/ui'
 import { APP_INFO, ENV } from '@/constants/env'
 import {
   mapAuthErrorMessage,
@@ -22,17 +20,14 @@ import {
 } from '@/features/auth/validation'
 import { signInWithGoogleNative } from '@/services/google-auth'
 import { useAuthStore } from '@/stores/auth.store'
-import { useThemeColors } from '@/theme'
 
 export default function LoginScreen() {
-  const colors = useThemeColors()
   const login = useAuthStore((s) => s.login)
   const loginWithGoogle = useAuthStore((s) => s.loginWithGoogle)
   const storeLoading = useAuthStore((s) => s.isLoading)
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false)
   const [isResending, setIsResending] = useState(false)
@@ -152,78 +147,47 @@ export default function LoginScreen() {
             </View>
 
             <View className="gap-4">
-              <View className="gap-1.5">
-                <Text className="text-sm font-medium text-foreground">
-                  Email
-                </Text>
-                <TextInput
-                  testID="login-email-input"
-                  value={email}
-                  onChangeText={(value) => {
-                    setEmail(value)
-                    if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }))
-                  }}
-                  placeholder="name@example.com"
-                  placeholderTextColor={colors.muted}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="email-address"
-                  editable={!busy}
-                  className="rounded-xl border border-border bg-surface px-4 py-3.5 text-base text-foreground"
-                />
-                {fieldErrors.email ? (
-                  <Text testID="login-email-error" className="text-xs font-medium text-destructive">
-                    {fieldErrors.email}
-                  </Text>
-                ) : null}
-              </View>
+              <Input
+                testID="login-email-input"
+                label="Email"
+                value={email}
+                onChangeText={(value) => {
+                  setEmail(value)
+                  if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }))
+                }}
+                placeholder="name@example.com"
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                editable={!busy}
+                error={fieldErrors.email}
+                errorTestID="login-email-error"
+              />
 
-              <View className="gap-1.5">
-                <Text className="text-sm font-medium text-foreground">
-                  Mật khẩu
-                </Text>
-                <View className="flex-row items-center rounded-xl border border-border bg-surface pr-2">
-                  <TextInput
-                    testID="login-password-input"
-                    value={password}
-                    onChangeText={(value) => {
-                      setPassword(value)
-                      if (fieldErrors.password) {
-                        setFieldErrors((prev) => ({ ...prev, password: undefined }))
-                      }
-                    }}
-                    placeholder="Nhập mật khẩu"
-                    placeholderTextColor={colors.muted}
-                    secureTextEntry={!showPassword}
-                    autoCapitalize="none"
-                    editable={!busy}
-                    className="flex-1 px-4 py-3.5 text-base text-foreground"
-                  />
-                  <Pressable
-                    testID="login-toggle-password"
-                    onPress={() => setShowPassword((prev) => !prev)}
-                    hitSlop={8}
-                    className="rounded-lg px-3 py-2"
-                  >
-                    <Text className="text-xs font-semibold text-primary">
-                      {showPassword ? 'Ẩn' : 'Hiện'}
-                    </Text>
-                  </Pressable>
-                </View>
-                {fieldErrors.password ? (
-                  <Text
-                    testID="login-password-error"
-                    className="text-xs font-medium text-destructive"
-                  >
-                    {fieldErrors.password}
-                  </Text>
-                ) : null}
-              </View>
+              <Input
+                testID="login-password-input"
+                label="Mật khẩu"
+                value={password}
+                onChangeText={(value) => {
+                  setPassword(value)
+                  if (fieldErrors.password) {
+                    setFieldErrors((prev) => ({ ...prev, password: undefined }))
+                  }
+                }}
+                placeholder="Nhập mật khẩu"
+                isPassword
+                toggleTestID="login-toggle-password"
+                autoCapitalize="none"
+                editable={!busy}
+                error={fieldErrors.password}
+                errorTestID="login-password-error"
+              />
             </View>
 
             {errorMessage || needsVerification ? (
               <View
                 testID="login-error-banner"
+                accessibilityRole="alert"
                 className="gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3.5"
               >
                 {errorMessage ? (
@@ -232,11 +196,13 @@ export default function LoginScreen() {
                 {needsVerification ? (
                   <Pressable
                     testID="login-resend-verification"
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: isResending || resendCooldown > 0, busy: isResending }}
                     onPress={() => void handleResendVerification()}
                     disabled={isResending || resendCooldown > 0}
-                    className="self-start rounded-lg bg-destructive px-3 py-1.5 active:opacity-80 disabled:opacity-50"
+                    className="min-h-[44px] self-start justify-center rounded-lg bg-destructive px-3.5 py-2 active:opacity-80 disabled:opacity-50"
                   >
-                    <Text className="text-xs font-semibold text-white">
+                    <Text className="text-xs font-semibold text-primary-foreground">
                       {isResending
                         ? 'Đang gửi...'
                         : resendCooldown > 0
@@ -249,12 +215,7 @@ export default function LoginScreen() {
             ) : null}
 
             {statusMessage ? (
-              <View
-                testID="login-status-banner"
-                className="rounded-xl border border-success/30 bg-success/10 p-3.5"
-              >
-                <Text className="text-sm font-medium text-success">{statusMessage}</Text>
-              </View>
+              <AppBanner testID="login-status-banner" variant="success" message={statusMessage} />
             ) : null}
 
             <View className="items-end">
@@ -269,18 +230,15 @@ export default function LoginScreen() {
               </Link>
             </View>
 
-            <Pressable
+            <Button
               testID="login-submit-button"
-              onPress={() => void handleLogin()}
+              title="Đăng nhập"
+              variant="primary"
+              size="md"
+              loading={busy}
               disabled={busy}
-              className="items-center rounded-xl bg-primary px-4 py-3.5 active:opacity-80 disabled:opacity-50"
-            >
-              {busy ? (
-                <ActivityIndicator color={colors.primaryForeground} />
-              ) : (
-                <Text className="text-base font-semibold text-primary-foreground">Đăng nhập</Text>
-              )}
-            </Pressable>
+              onPress={() => void handleLogin()}
+            />
 
             <View className="flex-row items-center gap-3">
               <View className="h-px flex-1 bg-border" />

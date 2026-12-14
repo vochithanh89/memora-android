@@ -213,26 +213,21 @@ describe('Deck Management — API, Validation & Screens', () => {
     jest.spyOn(decksApi, 'getDeck').mockResolvedValue({ ...sampleDeck, cardCount: 0 })
     jest.spyOn(decksApi, 'listDeckCards').mockResolvedValue([])
     const deleteSpy = jest.spyOn(decksApi, 'deleteDeck').mockResolvedValue(undefined)
-    const alertSpy = jest.spyOn(Alert, 'alert')
-
-    const { getByTestId } = await render(React.createElement(DeckDetailScreen))
+    const { getByTestId, queryByTestId } = await render(React.createElement(DeckDetailScreen))
     await waitFor(() => expect(getByTestId('deck-detail-title')).toBeTruthy())
     expect(getByTestId('deck-detail-empty-cards')).toBeTruthy()
 
     await fireEvent.press(getByTestId('deck-detail-delete'))
-    expect(alertSpy).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(getByTestId('deck-delete-dialog')).toBeTruthy())
 
     // Simulate cancel: deleteDeck not called
-    const buttons = alertSpy.mock.calls[0]?.[2] as { text: string; onPress?: () => void }[]
-    const cancelBtn = buttons.find((b) => b.text === 'Hủy')
-    cancelBtn?.onPress?.()
+    await fireEvent.press(getByTestId('deck-delete-dialog-cancel'))
+    expect(queryByTestId('deck-delete-dialog')).toBeNull()
     expect(deleteSpy).not.toHaveBeenCalled()
 
     // Simulate confirm: deleteDeck called + router.back()
-    const confirmBtn = buttons.find((b) => b.text === 'Xóa')
-    await act(async () => {
-      confirmBtn?.onPress?.()
-    })
+    await fireEvent.press(getByTestId('deck-detail-delete'))
+    await fireEvent.press(getByTestId('deck-delete-dialog-confirm'))
     await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith('deck-1'))
     expect(mockBack).toHaveBeenCalledTimes(1)
   })

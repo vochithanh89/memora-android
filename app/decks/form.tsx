@@ -4,18 +4,22 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { decksApi } from '@/api/decks.api'
 import {
+  AppBanner,
   Button,
   ErrorState,
   IconButton,
   Input,
   LoadingState,
   ScreenContainer,
+  UnsavedChangesDialog,
 } from '@/components/ui'
 import {
   mapDeckErrorMessage,
   validateDeckForm,
   type DeckFormFieldErrors,
 } from '@/features/decks/validation'
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard'
+import { toast } from '@/stores/toast.store'
 import { useThemeColors } from '@/theme'
 
 export default function DeckFormScreen() {
@@ -33,9 +37,25 @@ export default function DeckFormScreen() {
   const [isLoadingInitial, setIsLoadingInitial] = useState(isEdit)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [initialValues, setInitialValues] = useState({
+    title: '',
+    description: '',
+    language: 'en',
+  })
 
   const submitLockRef = useRef(false)
   const mountedRef = useRef(true)
+
+  const isDirty =
+    !isLoadingInitial &&
+    (title !== initialValues.title ||
+      description !== initialValues.description ||
+      language !== initialValues.language)
+
+  const guard = useUnsavedChangesGuard({
+    isDirty,
+    isSaving: isSubmitting,
+  })
 
   useEffect(() => {
     mountedRef.current = true
@@ -54,6 +74,11 @@ export default function DeckFormScreen() {
       setTitle(deck.title)
       setDescription(deck.description ?? '')
       setLanguage(deck.language || 'en')
+      setInitialValues({
+        title: deck.title,
+        description: deck.description ?? '',
+        language: deck.language || 'en',
+      })
     } catch (err) {
       if (!mountedRef.current) return
       setLoadError(mapDeckErrorMessage(err, 'Không thể tải thông tin bộ từ.'))
@@ -92,6 +117,8 @@ export default function DeckFormScreen() {
         await decksApi.createDeck(validation.data)
       }
       if (!mountedRef.current) return
+      guard.allowNavigation()
+      toast.success(isEdit ? 'Đã lưu thay đổi bộ từ.' : 'Đã tạo bộ từ mới.')
       router.back()
     } catch (err) {
       if (!mountedRef.current) return
@@ -116,7 +143,7 @@ export default function DeckFormScreen() {
           testID="deck-form-back"
           accessibilityLabel="Quay lại"
           icon={<ArrowLeft size={20} color={colors.foreground} strokeWidth={2} />}
-          onPress={() => router.back()}
+          onPress={() => guard.handleBackPress(() => router.back())}
         />
         <Text className="text-xl font-bold text-foreground">
           {isEdit ? 'Chỉnh sửa bộ từ' : 'Tạo bộ từ mới'}
@@ -190,12 +217,7 @@ export default function DeckFormScreen() {
           />
 
           {errorMessage ? (
-            <View
-              testID="deck-form-error-banner"
-              className="rounded-xl border border-destructive/30 bg-destructive/10 p-3.5"
-            >
-              <Text className="text-sm font-medium text-destructive">{errorMessage}</Text>
-            </View>
+            <AppBanner testID="deck-form-error-banner" variant="error" message={errorMessage} />
           ) : null}
 
           <Button
@@ -207,6 +229,12 @@ export default function DeckFormScreen() {
           />
         </View>
       )}
+      <UnsavedChangesDialog
+        visible={guard.showDialog}
+        loading={isSubmitting}
+        onStay={guard.stay}
+        onDiscard={() => guard.confirmDiscard(() => router.back())}
+      />
     </ScreenContainer>
   )
 }

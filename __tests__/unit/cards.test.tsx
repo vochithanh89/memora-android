@@ -285,8 +285,6 @@ describe('Flashcard Management — API, Validation & Screens', () => {
         }),
       )
       .mockResolvedValueOnce(undefined)
-    const alertSpy = jest.spyOn(Alert, 'alert')
-
     const { getByTestId, queryByTestId } = await render(React.createElement(DeckDetailScreen))
     await waitFor(() => expect(getByTestId('deck-detail-card-search')).toBeTruthy())
 
@@ -304,31 +302,20 @@ describe('Flashcard Management — API, Validation & Screens', () => {
 
     // Delete cancel -> not called
     await fireEvent.press(getByTestId('deck-card-delete-card-1'))
-    expect(alertSpy).toHaveBeenCalledTimes(1)
-    const cancelBtn = (
-      alertSpy.mock.calls[0]?.[2] as { text: string; onPress?: () => void }[]
-    ).find((b) => b.text === 'Hủy')
-    cancelBtn?.onPress?.()
+    await waitFor(() => expect(getByTestId('card-delete-dialog')).toBeTruthy())
+    await fireEvent.press(getByTestId('card-delete-dialog-cancel'))
+    expect(queryByTestId('card-delete-dialog')).toBeNull()
     expect(deleteCardSpy).not.toHaveBeenCalled()
 
     // Delete confirm -> fails -> keeps card and shows error
-    const confirmFailBtn = (
-      alertSpy.mock.calls[0]?.[2] as { text: string; onPress?: () => void }[]
-    ).find((b) => b.text === 'Xóa')
-    await act(async () => {
-      confirmFailBtn?.onPress?.()
-    })
+    await fireEvent.press(getByTestId('deck-card-delete-card-1'))
+    await fireEvent.press(getByTestId('card-delete-dialog-confirm'))
     await waitFor(() => expect(getByTestId('deck-detail-card-error')).toBeTruthy())
     expect(getByTestId('deck-card-item-card-1')).toBeTruthy()
 
     // Delete confirm -> succeeds and refreshes
     await fireEvent.press(getByTestId('deck-card-delete-card-1'))
-    const confirmOkBtn = (
-      alertSpy.mock.calls[1]?.[2] as { text: string; onPress?: () => void }[]
-    ).find((b) => b.text === 'Xóa')
-    await act(async () => {
-      confirmOkBtn?.onPress?.()
-    })
+    await fireEvent.press(getByTestId('card-delete-dialog-confirm'))
     await waitFor(() => expect(deleteCardSpy).toHaveBeenCalledTimes(2))
     expect(listCardsSpy).toHaveBeenCalledTimes(2)
   })

@@ -163,8 +163,6 @@ describe('Resend Verification Cooldown & Account Status', () => {
       sandbox: true,
       payments: [],
     })
-    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
-
     const logoutSpy = jest.fn().mockResolvedValue(undefined)
     useAuthStore.setState({
       user: mockUser,
@@ -175,9 +173,8 @@ describe('Resend Verification Cooldown & Account Status', () => {
 
     const { getByTestId } = await render(React.createElement(AccountHomeScreen))
     await fireEvent.press(getByTestId('account-logout-button'))
-    expect(alertSpy).toHaveBeenCalledTimes(1)
-    const buttons = alertSpy.mock.calls[0]?.[2]
-    buttons?.find((b) => b.text === 'Đăng xuất')?.onPress?.()
+    await waitFor(() => expect(getByTestId('profile-logout-dialog')).toBeTruthy())
+    await fireEvent.press(getByTestId('profile-logout-confirm'))
     expect(logoutSpy).toHaveBeenCalledTimes(1)
   })
 })

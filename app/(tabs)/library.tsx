@@ -1,7 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router'
 import {
   BookOpen,
-  Check,
   ChevronDown,
   Filter,
   Search,
@@ -9,8 +8,8 @@ import {
   X,
 } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FlatList, Modal, Pressable, RefreshControl, Text, View } from 'react-native'
-import { ApiError } from '@/api/errors'
+import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
+import { formatApiError } from '@/api/errors'
 import { libraryApi } from '@/api/library.api'
 import {
   Badge,
@@ -20,6 +19,7 @@ import {
   IconButton,
   Input,
   LoadingState,
+  PickerModal,
   ScreenContainer,
 } from '@/components/ui'
 import { useThemeColors } from '@/theme'
@@ -45,13 +45,10 @@ const AGE_OPTIONS: { value: AgeGroup | 'all'; label: string }[] = [
 ]
 
 function mapLibraryError(err: unknown): string {
-  if (err instanceof ApiError) {
-    if (err.isTimeout || err.isNetworkError) {
-      return 'Không thể kết nối tới máy chủ để tải thư viện.'
-    }
-    if (err.message) return err.message
-  }
-  return 'Không thể tải thư viện bộ từ.'
+  return formatApiError(err, 'Không thể tải thư viện bộ từ.', {
+    networkMessage: 'Không thể kết nối tới máy chủ để tải thư viện.',
+    timeoutMessage: 'Không thể kết nối tới máy chủ để tải thư viện.',
+  })
 }
 
 export default function LibraryScreen() {
@@ -195,8 +192,10 @@ export default function LibraryScreen() {
         <View className="flex-row gap-2">
           <Pressable
             testID="library-level-trigger"
+            accessibilityRole="button"
+            accessibilityLabel={`Lọc theo trình độ: ${activeLevelLabel}`}
             onPress={() => setActivePicker('level')}
-            className={`flex-1 flex-row items-center justify-between rounded-xl border px-3 py-2.5 ${
+            className={`min-h-[44px] flex-1 flex-row items-center justify-between rounded-xl border px-3 py-2.5 ${
               levelFilter !== 'all'
                 ? 'border-primary bg-primary-soft'
                 : 'border-border bg-surface'
@@ -226,8 +225,10 @@ export default function LibraryScreen() {
 
           <Pressable
             testID="library-age-trigger"
+            accessibilityRole="button"
+            accessibilityLabel={`Lọc theo nhóm tuổi: ${activeAgeLabel}`}
             onPress={() => setActivePicker('age')}
-            className={`flex-1 flex-row items-center justify-between rounded-xl border px-3 py-2.5 ${
+            className={`min-h-[44px] flex-1 flex-row items-center justify-between rounded-xl border px-3 py-2.5 ${
               ageFilter !== 'all'
                 ? 'border-primary bg-primary-soft'
                 : 'border-border bg-surface'
@@ -257,86 +258,33 @@ export default function LibraryScreen() {
         </View>
       </View>
 
-      <Modal
+      <PickerModal
         visible={activePicker !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setActivePicker(null)}
-      >
-        <Pressable
-          onPress={() => setActivePicker(null)}
-          className="flex-1 justify-end bg-black/50 p-4"
-        >
-          <Pressable
-            onPress={(e) => e.stopPropagation()}
-            className="gap-2 rounded-2xl border border-border bg-surface p-4"
-          >
-            <View className="flex-row items-center justify-between pb-1">
-              <Text className="text-base font-bold text-foreground">
-                {activePicker === 'level' ? 'Chọn trình độ CEFR' : 'Chọn nhóm tuổi'}
-              </Text>
-              <IconButton
-                accessibilityLabel="Đóng"
-                variant="ghost"
-                icon={<X size={18} color={colors.muted} strokeWidth={2} />}
-                onPress={() => setActivePicker(null)}
-              />
-            </View>
-
-            {activePicker === 'level'
-              ? LEVEL_OPTIONS.map((opt) => {
-                  const selected = levelFilter === opt.value
-                  return (
-                    <Pressable
-                      key={opt.value}
-                      testID={`library-level-${opt.value}`}
-                      onPress={() => {
-                        setLevelFilter(opt.value)
-                        setActivePicker(null)
-                      }}
-                      className={`flex-row items-center justify-between rounded-xl px-3.5 py-3 ${
-                        selected ? 'bg-primary-soft' : 'bg-background'
-                      }`}
-                    >
-                      <Text
-                        className={`text-sm font-medium ${
-                          selected ? 'font-semibold text-primary' : 'text-foreground'
-                        }`}
-                      >
-                        {opt.label}
-                      </Text>
-                      {selected ? <Check size={16} color={colors.primary} strokeWidth={2.5} /> : null}
-                    </Pressable>
-                  )
-                })
-              : AGE_OPTIONS.map((opt) => {
-                  const selected = ageFilter === opt.value
-                  return (
-                    <Pressable
-                      key={opt.value}
-                      testID={`library-age-${opt.value}`}
-                      onPress={() => {
-                        setAgeFilter(opt.value)
-                        setActivePicker(null)
-                      }}
-                      className={`flex-row items-center justify-between rounded-xl px-3.5 py-3 ${
-                        selected ? 'bg-primary-soft' : 'bg-background'
-                      }`}
-                    >
-                      <Text
-                        className={`text-sm font-medium ${
-                          selected ? 'font-semibold text-primary' : 'text-foreground'
-                        }`}
-                      >
-                        {opt.label}
-                      </Text>
-                      {selected ? <Check size={16} color={colors.primary} strokeWidth={2.5} /> : null}
-                    </Pressable>
-                  )
-                })}
-          </Pressable>
-        </Pressable>
-      </Modal>
+        testID="library-picker-modal"
+        title={activePicker === 'level' ? 'Chọn trình độ CEFR' : 'Chọn nhóm tuổi'}
+        options={
+          activePicker === 'level'
+            ? LEVEL_OPTIONS.map((opt) => ({
+                value: opt.value,
+                label: opt.label,
+                testID: `library-level-${opt.value}`,
+              }))
+            : AGE_OPTIONS.map((opt) => ({
+                value: opt.value,
+                label: opt.label,
+                testID: `library-age-${opt.value}`,
+              }))
+        }
+        selectedValue={activePicker === 'level' ? levelFilter : ageFilter}
+        onSelect={(val) => {
+          if (activePicker === 'level') {
+            setLevelFilter(val as CefrLevel | 'all')
+          } else {
+            setAgeFilter(val as AgeGroup | 'all')
+          }
+        }}
+        onClose={() => setActivePicker(null)}
+      />
 
       {isLoading ? (
         <LoadingState testID="library-loading" variant="skeleton" />

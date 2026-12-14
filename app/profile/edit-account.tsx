@@ -1,17 +1,27 @@
 import { useRouter } from 'expo-router'
-import { ArrowLeft, Check, Globe, MapPin, X } from 'lucide-react-native'
+import { ArrowLeft, Check, Globe, MapPin } from 'lucide-react-native'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FlatList, Modal, Pressable, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { ApiError } from '@/api/errors'
 import { profileApi } from '@/api/profile.api'
-import { Button, Card, IconButton, Input, ScreenContainer } from '@/components/ui'
+import {
+  Button,
+  Card,
+  IconButton,
+  Input,
+  PickerModal,
+  ScreenContainer,
+  UnsavedChangesDialog,
+} from '@/components/ui'
 import {
   getAvailableTimezones,
   getDeviceTimezone,
   isValidIanaTimezone,
   validateDisplayName,
 } from '@/features/profile/constants'
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard'
 import { useAuthStore } from '@/stores/auth.store'
+import { toast } from '@/stores/toast.store'
 import { useThemeColors } from '@/theme'
 
 export default function EditAccountScreen() {
@@ -31,8 +41,18 @@ export default function EditAccountScreen() {
   const [pickerVisible, setPickerVisible] = useState(false)
   const [tzSearch, setTzSearch] = useState('')
 
+  const initialDeviceTzRef = useRef(timezone)
   const saveLockRef = useRef(false)
   const mountedRef = useRef(true)
+
+  const initialName = user?.name ?? ''
+  const initialTimezone = user?.timezone ?? initialDeviceTzRef.current
+  const isDirty = name !== initialName || timezone !== initialTimezone
+
+  const guard = useUnsavedChangesGuard({
+    isDirty,
+    isSaving: isSubmitting,
+  })
 
   useEffect(() => {
     mountedRef.current = true
@@ -46,11 +66,15 @@ export default function EditAccountScreen() {
     [user?.timezone],
   )
 
-  const filteredTimezones = useMemo(() => {
-    const q = tzSearch.trim().toLowerCase()
-    if (!q) return availableTimezones
-    return availableTimezones.filter((tz) => tz.toLowerCase().includes(q))
-  }, [availableTimezones, tzSearch])
+  const timezoneOptions = useMemo(
+    () =>
+      availableTimezones.map((tz) => ({
+        value: tz,
+        label: tz,
+        testID: `edit-account-tz-option-${tz}`,
+      })),
+    [availableTimezones],
+  )
 
   function handleUseDeviceTimezone() {
     const deviceTz = getDeviceTimezone()
@@ -87,6 +111,7 @@ export default function EditAccountScreen() {
       setName(res.user.name)
       setTimezone(res.user.timezone)
       setSuccessMessage('Đã cập nhật thông tin tài khoản.')
+      toast.success('Đã cập nhật thông tin tài khoản.')
     } catch (err) {
       if (!mountedRef.current) return
       setSubmitError(
@@ -109,7 +134,7 @@ export default function EditAccountScreen() {
           testID="edit-account-back-button"
           accessibilityLabel="Quay lại"
           icon={<ArrowLeft size={20} color={colors.foreground} strokeWidth={2} />}
-          onPress={() => router.back()}
+          onPress={() => guard.handleBackPress(() => router.back())}
         />
         <View className="flex-1">
           <Text className="text-xl font-bold text-foreground">Thông tin tài khoản</Text>
@@ -212,76 +237,33 @@ export default function EditAccountScreen() {
         onPress={() => void handleSave()}
       />
 
-      <Modal
+      <PickerModal
         visible={pickerVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPickerVisible(false)}
-      >
-        <Pressable
-          testID="edit-account-tz-modal-backdrop"
-          onPress={() => setPickerVisible(false)}
-          className="flex-1 justify-end bg-black/50 p-4"
-        >
-          <Pressable
-            onPress={(e) => e.stopPropagation()}
-            className="max-h-[75%] gap-3 rounded-2xl border border-border bg-surface p-4"
-          >
-            <View className="flex-row items-center justify-between">
-              <Text className="text-base font-bold text-foreground">Chọn múi giờ (IANA)</Text>
-              <IconButton
-                testID="edit-account-tz-modal-close"
-                accessibilityLabel="Đóng"
-                variant="ghost"
-                icon={<X size={18} color={colors.muted} strokeWidth={2} />}
-                onPress={() => setPickerVisible(false)}
-              />
-            </View>
-
-            <Input
-              testID="edit-account-tz-search"
-              value={tzSearch}
-              onChangeText={setTzSearch}
-              placeholder="Tìm múi giờ..."
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-
-            <FlatList
-              data={filteredTimezones}
-              keyExtractor={(item) => item}
-              keyboardShouldPersistTaps="handled"
-              renderItem={({ item }) => {
-                const selected = timezone.trim() === item
-                return (
-                  <Pressable
-                    testID={`edit-account-tz-option-${item}`}
-                    onPress={() => {
-                      setTimezone(item)
-                      setTimezoneError(null)
-                      setSubmitError(null)
-                      setSuccessMessage(null)
-                      setPickerVisible(false)
-                    }}
-                    className={`mb-1.5 flex-row items-center justify-between rounded-xl px-3.5 py-2.5 ${
-                      selected ? 'bg-primary-soft' : 'bg-background'
-                    }`}
-                  >
-                    <Text
-                      className={`text-sm ${
-                        selected ? 'font-semibold text-primary' : 'text-foreground'
-                      }`}
-                    >
-                      {item}
-                    </Text>
-                    {selected ? <Check size={16} color={colors.primary} strokeWidth={2.5} /> : null}
-                  </Pressable>
-                )
-              }}
-            />
-          </Pressable>
-        </Pressable>
-      </Modal>
+        testID="edit-account-tz-modal"
+        backdropTestID="edit-account-tz-modal-backdrop"
+        closeTestID="edit-account-tz-modal-close"
+        searchTestID="edit-account-tz-search"
+        title="Chọn múi giờ (IANA)"
+        options={timezoneOptions}
+        selectedValue={timezone.trim()}
+        searchable
+        searchQuery={tzSearch}
+        onSearchChange={setTzSearch}
+        searchPlaceholder="Tìm múi giờ..."
+        onSelect={(item) => {
+          setTimezone(item)
+          setTimezoneError(null)
+          setSubmitError(null)
+          setSuccessMessage(null)
+        }}
+        onClose={() => setPickerVisible(false)}
+      />
+      <UnsavedChangesDialog
+        visible={guard.showDialog}
+        loading={isSubmitting}
+        onStay={guard.stay}
+        onDiscard={() => guard.confirmDiscard(() => router.back())}
+      />
     </ScreenContainer>
   )
 }

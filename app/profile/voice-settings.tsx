@@ -30,6 +30,7 @@ export default function VoiceSettingsScreen() {
   const colors = useThemeColors()
 
   const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
   const [settings, setSettings] = useState<VoiceSettings>(DEFAULT_VOICE_SETTINGS)
   const [voices, setVoices] = useState<AvailableVoice[]>([])
   const [engineAvailable, setEngineAvailable] = useState(true)
@@ -38,6 +39,7 @@ export default function VoiceSettingsScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   const mountedRef = useRef(true)
+  const saveLockRef = useRef(false)
 
   useEffect(() => {
     mountedRef.current = true
@@ -63,33 +65,50 @@ export default function VoiceSettingsScreen() {
     void loadVoiceData()
   }, [loadVoiceData])
 
-  async function handleSelectRate(rate: number) {
+  async function runSaveSettings(
+    partial: Partial<VoiceSettings>,
+    onSuccess: (next: VoiceSettings) => string,
+  ) {
+    if (saveLockRef.current || isSaving) return
+    saveLockRef.current = true
+    setIsSaving(true)
     setStatusMessage(null)
     setErrorMessage(null)
-    const next = await ttsService.saveSettings({ rate })
-    if (!mountedRef.current) return
-    setSettings(next)
-    setStatusMessage(`Đã lưu tốc độ đọc ${next.rate.toFixed(2).replace(/\.?0+$/, '')}x.`)
+    try {
+      const next = await ttsService.saveSettings(partial)
+      if (!mountedRef.current) return
+      setSettings(next)
+      setStatusMessage(onSuccess(next))
+    } catch {
+      if (!mountedRef.current) return
+      setErrorMessage('Không thể lưu cài đặt giọng đọc. Vui lòng thử lại.')
+    } finally {
+      saveLockRef.current = false
+      if (mountedRef.current) {
+        setIsSaving(false)
+      }
+    }
   }
 
-  async function handleSelectLanguage(language: TtsLanguageOption) {
-    setStatusMessage(null)
-    setErrorMessage(null)
-    const next = await ttsService.saveSettings({ language, voiceIdentifier: null })
-    if (!mountedRef.current) return
-    setSettings(next)
-    setUsedFallbackVoice(false)
-    setStatusMessage(`Đã chọn giọng mặc định ${language}.`)
+  function handleSelectRate(rate: number) {
+    return runSaveSettings(
+      { rate },
+      (next) => `Đã lưu tốc độ đọc ${next.rate.toFixed(2).replace(/\.?0+$/, '')}x.`,
+    )
   }
 
-  async function handleSelectVoice(voiceIdentifier: string | null) {
-    setStatusMessage(null)
-    setErrorMessage(null)
-    const next = await ttsService.saveSettings({ voiceIdentifier })
-    if (!mountedRef.current) return
-    setSettings(next)
-    setUsedFallbackVoice(false)
-    setStatusMessage('Đã cập nhật giọng đọc.')
+  function handleSelectLanguage(language: TtsLanguageOption) {
+    return runSaveSettings({ language, voiceIdentifier: null }, () => {
+      setUsedFallbackVoice(false)
+      return `Đã chọn giọng mặc định ${language}.`
+    })
+  }
+
+  function handleSelectVoice(voiceIdentifier: string | null) {
+    return runSaveSettings({ voiceIdentifier }, () => {
+      setUsedFallbackVoice(false)
+      return 'Đã cập nhật giọng đọc.'
+    })
   }
 
   async function handleTestSpeak() {
@@ -161,8 +180,12 @@ export default function VoiceSettingsScreen() {
                   <Pressable
                     key={rate}
                     testID={`voice-rate-${rate}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Tốc độ ${rate}x`}
+                    accessibilityState={{ selected: active, disabled: isSaving }}
+                    disabled={isSaving}
                     onPress={() => void handleSelectRate(rate)}
-                    className={`min-h-[40px] items-center justify-center rounded-lg border px-3.5 py-2 ${
+                    className={`min-h-[44px] items-center justify-center rounded-lg border px-3.5 py-2 ${
                       active ? 'border-primary bg-primary-soft' : 'border-border bg-background'
                     }`}
                   >
@@ -188,6 +211,10 @@ export default function VoiceSettingsScreen() {
                   <Pressable
                     key={opt.value}
                     testID={`voice-lang-${opt.value}`}
+                    accessibilityRole="radio"
+                    accessibilityLabel={opt.label}
+                    accessibilityState={{ selected: active, disabled: isSaving }}
+                    disabled={isSaving}
                     onPress={() => void handleSelectLanguage(opt.value)}
                     className={`flex-row items-center justify-between rounded-xl border p-3.5 ${
                       active ? 'border-primary bg-primary-soft' : 'border-border bg-background'
@@ -223,6 +250,13 @@ export default function VoiceSettingsScreen() {
               <View className="gap-2">
                 <Pressable
                   testID="voice-option-auto"
+                  accessibilityRole="radio"
+                  accessibilityLabel="Tự động theo ngôn ngữ ưu tiên"
+                  accessibilityState={{
+                    selected: settings.voiceIdentifier === null,
+                    disabled: isSaving,
+                  }}
+                  disabled={isSaving}
                   onPress={() => void handleSelectVoice(null)}
                   className={`flex-row items-center justify-between rounded-xl border p-3 ${
                     settings.voiceIdentifier === null
@@ -250,6 +284,10 @@ export default function VoiceSettingsScreen() {
                     <Pressable
                       key={voice.identifier}
                       testID={`voice-option-${voice.identifier}`}
+                      accessibilityRole="radio"
+                      accessibilityLabel={voice.name || voice.identifier}
+                      accessibilityState={{ selected: active, disabled: isSaving }}
+                      disabled={isSaving}
                       onPress={() => void handleSelectVoice(voice.identifier)}
                       className={`flex-row items-center justify-between rounded-xl border p-3 ${
                         active ? 'border-primary bg-primary-soft' : 'border-border bg-background'
