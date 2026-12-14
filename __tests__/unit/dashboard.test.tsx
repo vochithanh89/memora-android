@@ -228,4 +228,22 @@ describe('Dashboard API & HomeDashboardScreen', () => {
     await fireEvent.press(getByTestId('dashboard-theme-toggle'))
     expect(mockToggleColorScheme).toHaveBeenCalledTimes(1)
   })
+
+  it('uses high-contrast semantic primary/primary-foreground tokens on DueBanner review button and navigates to review', async () => {
+    jest.spyOn(dashboardApi, 'fetchDashboard').mockResolvedValueOnce(sampleDashboard)
+
+    const { getByTestId, getByText } = await render(React.createElement(HomeDashboardScreen))
+
+    await waitFor(() => {
+      expect(getByTestId('dashboard-due-review-button')).toBeTruthy()
+    })
+
+    const cta = getByTestId('dashboard-due-review-button')
+    const ctaLabel = getByText('Ôn tập ngay')
+    expect(cta.props.className).toContain('bg-primary')
+    expect(ctaLabel.props.className).toContain('text-primary-foreground')
+
+    await fireEvent.press(cta)
+    expect(mockPush).toHaveBeenCalledWith('/(tabs)/review')
+  })
 })

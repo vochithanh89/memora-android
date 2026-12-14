@@ -328,23 +328,19 @@ describe('CP17 Profile, Daily Minutes, Premium & Account Management', () => {
       jest.spyOn(onboardingApi, 'getLearnerProfile').mockResolvedValue({ profile: null })
       jest.spyOn(profileApi, 'getBillingPlan').mockResolvedValue(makeBillingPlan())
 
-      const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
-
-      const { getByTestId } = await render(<ProfileScreen />)
+      const { getByTestId, queryByTestId } = await render(<ProfileScreen />)
       await waitFor(() => expect(getByTestId('account-logout-button')).toBeTruthy())
 
       await fireEvent.press(getByTestId('account-logout-button'))
-      expect(alertSpy).toHaveBeenCalledTimes(1)
+      await waitFor(() => expect(getByTestId('profile-logout-dialog')).toBeTruthy())
       expect(logoutMock).not.toHaveBeenCalled()
 
-      const buttons = alertSpy.mock.calls[0]?.[2]
-      const cancelBtn = buttons?.find((b) => b.text === 'Hủy')
-      const confirmBtn = buttons?.find((b) => b.text === 'Đăng xuất')
-
-      cancelBtn?.onPress?.()
+      await fireEvent.press(getByTestId('profile-logout-cancel'))
+      expect(queryByTestId('profile-logout-dialog')).toBeNull()
       expect(logoutMock).not.toHaveBeenCalled()
 
-      confirmBtn?.onPress?.()
+      await fireEvent.press(getByTestId('account-logout-button'))
+      await fireEvent.press(getByTestId('profile-logout-confirm'))
       expect(logoutMock).toHaveBeenCalledTimes(1)
     })
   })

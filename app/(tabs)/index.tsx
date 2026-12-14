@@ -379,25 +379,26 @@ function DueBanner({
     return (
       <Card
         testID="dashboard-due-banner"
-        variant="elevated"
-        className="flex-row items-center justify-between gap-3 border-0 bg-primary"
+        variant="soft"
+        className="flex-row items-center justify-between gap-3 border border-primary/25"
       >
         <View className="flex-1 gap-1">
-          <Text className="text-base font-bold text-primary-foreground">
+          <Text className="text-base font-bold text-foreground">
             Có {stats.due} thẻ đến hạn ôn
           </Text>
-          <Text className="text-xs text-primary-foreground/90">
+          <Text className="text-xs text-muted">
             Ôn ngay trước khi quên — chỉ mất vài phút.
           </Text>
         </View>
         <Pressable
+          testID="dashboard-due-review-button"
           onPress={onPressReview}
           accessibilityRole="button"
           accessibilityLabel="Ôn tập ngay"
-          className="min-h-[44px] flex-row items-center gap-1.5 rounded-xl bg-surface px-4 py-2.5 active:opacity-85"
+          className="min-h-[44px] flex-row items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 active:opacity-85"
         >
-          <Text className="text-xs font-bold text-primary">Ôn tập ngay</Text>
-          <ArrowRight size={14} color={colors.primary} strokeWidth={2.2} />
+          <Text className="text-xs font-bold text-primary-foreground">Ôn tập ngay</Text>
+          <ArrowRight size={14} color={colors.primaryForeground} strokeWidth={2.2} />
         </Pressable>
       </Card>
     )
