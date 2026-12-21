@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system'
 import * as Speech from 'expo-speech'
+import { Linking, Platform } from 'react-native'
 
 export type TtsLanguageOption = 'en-US' | 'en-GB'
 
@@ -34,6 +35,36 @@ export interface PreferencesStorageAdapter {
 export type SpeakResult =
   | { ok: true; usedFallbackVoice: boolean }
   | { ok: false; error: string }
+
+export type TtsAvailabilityStatus =
+  | 'ready'
+  | 'no_english_voice'
+  | 'empty_voices'
+  | 'engine_error'
+
+/**
+ * Opens Android system Text-to-Speech settings safely, falling back to general
+ * app/system settings if the OEM ROM does not handle `TTS_SETTINGS`.
+ */
+export async function openAndroidTtsSettings(): Promise<boolean> {
+  try {
+    if (Platform.OS === 'android' && typeof Linking.sendIntent === 'function') {
+      try {
+        await Linking.sendIntent('com.android.settings.TTS_SETTINGS')
+        return true
+      } catch {
+        // Fallback to general settings below if OEM ROM rejects TTS_SETTINGS intent
+      }
+    }
+    if (typeof Linking.openSettings === 'function') {
+      await Linking.openSettings()
+      return true
+    }
+    return false
+  } catch {
+    return false
+  }
+}
 
 /**
  * Independent file-system storage under `memora-app-preferences/` so clearing
@@ -163,21 +194,49 @@ export function createTtsService(
 
   async function getAvailableEnglishVoices(): Promise<{
     voices: AvailableVoice[]
+    totalVoiceCount: number
     engineAvailable: boolean
+    engineError: string | null
+    availabilityStatus: TtsAvailabilityStatus
   }> {
     try {
       const all = await deps.speech.getAvailableVoicesAsync()
+      const normalized = Array.isArray(all) ? all : []
       const english = filterEnglishVoices(
-        all.map((v) => ({
+        normalized.map((v) => ({
           identifier: v.identifier,
           name: v.name,
           language: v.language,
           quality: v.quality,
         })),
       )
-      return { voices: english, engineAvailable: true }
-    } catch {
-      return { voices: [], engineAvailable: false }
+
+      let availabilityStatus: TtsAvailabilityStatus = 'ready'
+      if (normalized.length === 0) {
+        availabilityStatus = 'empty_voices'
+      } else if (english.length === 0) {
+        availabilityStatus = 'no_english_voice'
+      }
+
+      return {
+        voices: english,
+        totalVoiceCount: normalized.length,
+        engineAvailable: true,
+        engineError: null,
+        availabilityStatus,
+      }
+    } catch (error) {
+      const engineError =
+        error instanceof Error && error.message.trim().length > 0
+          ? error.message.trim()
+          : 'Không thể khởi tạo bộ đọc giọng nói (TTS Engine).'
+      return {
+        voices: [],
+        totalVoiceCount: 0,
+        engineAvailable: false,
+        engineError,
+        availabilityStatus: 'engine_error',
+      }
     }
   }
 
@@ -188,21 +247,33 @@ export function createTtsService(
   async function initialize(preferredLanguage?: TtsLanguageOption): Promise<{
     settings: VoiceSettings
     voices: AvailableVoice[]
+    totalVoiceCount: number
     resolvedVoice: AvailableVoice | null
     usedFallbackVoice: boolean
     engineAvailable: boolean
+    engineError: string | null
+    availabilityStatus: TtsAvailabilityStatus
   }> {
     const settings = await loadSettings()
     const targetLang = preferredLanguage ?? settings.language
-    const { voices, engineAvailable } = await getAvailableEnglishVoices()
+    const {
+      voices,
+      totalVoiceCount,
+      engineAvailable,
+      engineError,
+      availabilityStatus,
+    } = await getAvailableEnglishVoices()
 
     if (!engineAvailable) {
       return {
         settings,
         voices: [],
+        totalVoiceCount: 0,
         resolvedVoice: null,
         usedFallbackVoice: false,
         engineAvailable: false,
+        engineError,
+        availabilityStatus,
       }
     }
 
@@ -212,18 +283,24 @@ export function createTtsService(
         return {
           settings,
           voices,
+          totalVoiceCount,
           resolvedVoice: matched,
           usedFallbackVoice: false,
           engineAvailable: true,
+          engineError: null,
+          availabilityStatus,
         }
       }
       const fallback = selectBestFallbackVoice(voices, targetLang)
       return {
         settings,
         voices,
+        totalVoiceCount,
         resolvedVoice: fallback,
         usedFallbackVoice: true,
         engineAvailable: true,
+        engineError: null,
+        availabilityStatus,
       }
     }
 
@@ -231,9 +308,12 @@ export function createTtsService(
     return {
       settings,
       voices,
+      totalVoiceCount,
       resolvedVoice: defaultVoice,
       usedFallbackVoice: false,
       engineAvailable: true,
+      engineError: null,
+      availabilityStatus,
     }
   }
 
@@ -257,9 +337,16 @@ export function createTtsService(
     const preferredLang = opts?.language ? normalizeTtsLanguage(opts.language) : undefined
     const init = await initialize(preferredLang)
 
-    if (!init.engineAvailable) {
+    if (!init.engineAvailable || init.availabilityStatus === 'engine_error') {
       const msg =
-        'Thiết bị chưa có bộ đọc giọng nói (TTS Engine). Vui lòng cài đặt Google Text-to-Speech trong cài đặt Android.'
+        'Thiết bị chưa có bộ đọc giọng nói (TTS Engine) hoặc bộ đọc gặp lỗi khởi tạo. Vui lòng bật Google Text-to-Speech trong cài đặt Android.'
+      opts?.onError?.(msg)
+      return { ok: false, error: msg }
+    }
+
+    if (init.availabilityStatus === 'empty_voices') {
+      const msg =
+        'Thiết bị chưa có dữ liệu giọng nói khả dụng (danh sách giọng trống). Hãy kiểm tra TTS Engine hoặc tải gói giọng tiếng Anh trong cài đặt TTS.'
       opts?.onError?.(msg)
       return { ok: false, error: msg }
     }

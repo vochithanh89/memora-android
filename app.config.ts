@@ -44,7 +44,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       versionCode: 1,
       adaptiveIcon: {
         foregroundImage: './assets/images/adaptive-icon.png',
-        backgroundColor: '#2563EB',
+        backgroundColor: '#FFFFFF',
       },
     },
     plugins: [
@@ -58,6 +58,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           imageWidth: 200,
           resizeMode: 'contain',
           backgroundColor: '#FFFFFF',
+          dark: {
+            image: './assets/images/splash-icon.png',
+            backgroundColor: '#0F172A',
+          },
         },
       ],
     ],
@@ -72,8 +76,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
   }
 
-  return withMemoraReleaseSigning(
-    withMemoraDebugSigning(
+  return withMemoraDebugSigning(
+    withMemoraReleaseSigning(
       withWindowsCmakePathFix(withDevCleartextTraffic(baseConfig, appEnv === 'development')),
     ),
   )

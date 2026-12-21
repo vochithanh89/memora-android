@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router'
-import { ArrowLeft, CheckCircle2, Circle, Volume2 } from 'lucide-react-native'
+import { AlertTriangle, ArrowLeft, CheckCircle2, Circle, RefreshCw, Settings, Volume2 } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import {
@@ -12,9 +12,11 @@ import {
 } from '@/components/ui'
 import {
   DEFAULT_VOICE_SETTINGS,
+  openAndroidTtsSettings,
   ttsService,
   VOICE_RATE_PRESETS,
   type AvailableVoice,
+  type TtsAvailabilityStatus,
   type TtsLanguageOption,
   type VoiceSettings,
 } from '@/services/tts'
@@ -30,10 +32,13 @@ export default function VoiceSettingsScreen() {
   const colors = useThemeColors()
 
   const [isLoading, setIsLoading] = useState(true)
+  const [isRefreshingVoices, setIsRefreshingVoices] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [settings, setSettings] = useState<VoiceSettings>(DEFAULT_VOICE_SETTINGS)
   const [voices, setVoices] = useState<AvailableVoice[]>([])
   const [engineAvailable, setEngineAvailable] = useState(true)
+  const [engineError, setEngineError] = useState<string | null>(null)
+  const [availabilityStatus, setAvailabilityStatus] = useState<TtsAvailabilityStatus>('ready')
   const [usedFallbackVoice, setUsedFallbackVoice] = useState(false)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -49,21 +54,43 @@ export default function VoiceSettingsScreen() {
     }
   }, [])
 
-  const loadVoiceData = useCallback(async () => {
-    setIsLoading(true)
+  const loadVoiceData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) {
+      setIsRefreshingVoices(true)
+      setStatusMessage(null)
+    } else {
+      setIsLoading(true)
+    }
     setErrorMessage(null)
     const result = await ttsService.initialize()
     if (!mountedRef.current) return
     setSettings(result.settings)
     setVoices(result.voices)
     setEngineAvailable(result.engineAvailable)
+    setEngineError(result.engineError)
+    setAvailabilityStatus(result.availabilityStatus)
     setUsedFallbackVoice(result.usedFallbackVoice)
     setIsLoading(false)
+    setIsRefreshingVoices(false)
+    if (isRefresh && result.availabilityStatus === 'ready') {
+      setStatusMessage(`Đã tìm thấy ${result.voices.length} giọng tiếng Anh khả dụng trên thiết bị.`)
+    }
   }, [])
 
   useEffect(() => {
-    void loadVoiceData()
+    void loadVoiceData(false)
   }, [loadVoiceData])
+
+  async function handleOpenTtsSettings() {
+    setErrorMessage(null)
+    const opened = await openAndroidTtsSettings()
+    if (!mountedRef.current) return
+    if (!opened) {
+      setErrorMessage(
+        'Không thể mở trực tiếp Cài đặt TTS. Vui lòng mở Cài đặt Android → Đầu ra chuyển văn bản thành giọng nói.',
+      )
+    }
+  }
 
   async function runSaveSettings(
     partial: Partial<VoiceSettings>,
@@ -149,16 +176,54 @@ export default function VoiceSettingsScreen() {
         <LoadingState testID="voice-settings-loading" variant="skeleton" />
       ) : (
         <View className="gap-4 pb-6">
-          {!engineAvailable || voices.length === 0 ? (
-            <Card testID="voice-settings-unavailable" variant="soft" className="border-warning gap-2">
-              <Text className="text-sm font-semibold text-warning">
-                Không tìm thấy bộ đọc hoặc gói giọng tiếng Anh
-              </Text>
+          {!engineAvailable || availabilityStatus !== 'ready' || voices.length === 0 ? (
+            <Card testID="voice-settings-unavailable" variant="soft" className="border-warning gap-3">
+              <View className="flex-row items-center gap-2">
+                <AlertTriangle size={18} color={colors.warning} strokeWidth={2} />
+                <Text className="flex-1 text-sm font-semibold text-warning">
+                  {availabilityStatus === 'engine_error'
+                    ? 'Bộ đọc giọng nói (TTS Engine) gặp lỗi khởi tạo'
+                    : availabilityStatus === 'empty_voices'
+                      ? 'Chưa nhận được dữ liệu giọng nói từ thiết bị'
+                      : 'Chưa có gói giọng nói tiếng Anh'}
+                </Text>
+              </View>
               <Text className="text-xs leading-5 text-muted">
-                {!engineAvailable
-                  ? 'Thiết bị chưa có TTS Engine. Hãy cài đặt hoặc bật Google Text-to-Speech trong Cài đặt Android.'
-                  : 'Chưa có giọng nói tiếng Anh khả dụng trên thiết bị (đặc biệt khi dùng offline). Hãy tải dữ liệu giọng nói tiếng Anh trong cài đặt hệ thống.'}
+                {availabilityStatus === 'engine_error'
+                  ? 'Thiết bị chưa có hoặc chưa bật bộ đọc TTS (Speech Services by Google), nên ứng dụng chưa thể phát âm trên thiết bị.'
+                  : availabilityStatus === 'empty_voices'
+                    ? 'TTS Engine chưa trả về danh sách giọng nói nào (có thể bộ đọc chưa sẵn sàng hoặc chưa tải dữ liệu giọng nói).'
+                    : 'Thiết bị đã có TTS Engine nhưng chưa có gói giọng nói tiếng Anh (en-US / en-GB). Phát âm hoạt động trực tiếp trên thiết bị, không cần máy chủ.'}
               </Text>
+              {availabilityStatus === 'engine_error' && engineError ? (
+                <Text testID="voice-settings-engine-error-detail" className="text-xs text-muted">
+                  Chi tiết: {engineError}
+                </Text>
+              ) : null}
+              <Text className="text-xs leading-5 text-foreground">
+                Hướng dẫn: Cài đặt Android → Hệ thống / Quản lý chung → Ngôn ngữ & nhập liệu → Đầu ra
+                chuyển văn bản thành giọng nói → Công cụ ưu tiên (Google) → Cài đặt dữ liệu giọng nói
+                → Tiếng Anh.
+              </Text>
+              <View className="flex-row flex-wrap gap-2">
+                <Button
+                  testID="voice-settings-open-tts-button"
+                  title="Mở cài đặt TTS"
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<Settings size={16} color={colors.foreground} strokeWidth={2} />}
+                  onPress={() => void handleOpenTtsSettings()}
+                />
+                <Button
+                  testID="voice-settings-refresh-button"
+                  title="Kiểm tra lại"
+                  variant="secondary"
+                  size="sm"
+                  loading={isRefreshingVoices}
+                  leftIcon={<RefreshCw size={16} color={colors.primary} strokeWidth={2} />}
+                  onPress={() => void loadVoiceData(true)}
+                />
+              </View>
             </Card>
           ) : null}
 

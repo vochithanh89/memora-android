@@ -518,8 +518,11 @@ describe('CP23.5D — Checkpoint 2: Navigation Guard, Keyboard & Double-Tap Hard
     jest.spyOn(ttsService, 'initialize').mockResolvedValueOnce({
       settings: { language: 'en-US', rate: 1.0, voiceIdentifier: null },
       voices: [],
+      totalVoiceCount: 0,
       resolvedVoice: null,
       engineAvailable: true,
+      engineError: null,
+      availabilityStatus: 'empty_voices',
       usedFallbackVoice: false,
     })
 
